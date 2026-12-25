@@ -1,20 +1,23 @@
 // La famille : un moral de 0 à 100, que les heures des appareils font monter ou descendre.
-// Tout ce fichier est une hypothèse de JEU, sans source : à citer dans « Comment c'est calculé ».
-// Un point est réel, et ne doit pas être inversé : un chauffe-eau chauffé la nuit donne une douche chaude au réveil.
-import type { Appareil, Creneau, Etat, Saison } from './types';
+// Les points de moral sont une hypothèse de JEU, sans source : à citer dans « Comment c'est calculé ».
+// L'eau chaude, elle, suit une vraie logique de ballon : voir eau.ts.
+import { douchesDuJour } from './eau';
+import { FOYERS } from './foyers';
+import { recouvrement } from './horloge';
+import { DUREE_MACHINE, DUREE_VOITURE } from './hypotheses';
+import type { Appareil, Etat, FoyerId, Heure, Saison } from './types';
 
 export const MORAL_DEPART = 70;
-/** Sans rien de particulier, le moral revient vers cette valeur : on se remet d'un mauvais semestre. */
+/** Sans rien de particulier, le moral revient vers cette valeur : on se remet d'une mauvaise saison. */
 const MORAL_REPOS = 60;
 const RETOUR = 0.15;
-/** Points de moral par semestre, selon l'heure de chaque appareil. */
-export const CONFORT: Record<Appareil, Record<Saison, Record<Creneau, number>>> = {
-  machine: { ete: { matin: 1, midi: 2, soir: -12 }, hiver: { matin: 1, midi: 2, soir: -12 } },
-  ballon: { ete: { matin: -4, midi: 0, soir: 2 }, hiver: { matin: -10, midi: -3, soir: 3 } },
-  voiture: { ete: { matin: -8, midi: -4, soir: 2 }, hiver: { matin: -8, midi: -4, soir: 2 } },
-};
+/** Points de moral par heure de sommeil gâchée par la machine, avec un maximum. */
+const BRUIT_PAR_HEURE = -6;
+const BRUIT_MAX = -12;
+const MACHINE_TRANQUILLE = 2;
+const EAU = { chaude: 1, tiede: -4, froide: -10 } as const;
 /** À partir de là, le réglage gâche vraiment la vie : une famille à bout le refuse, le pilotage l'évite. */
-const PENIBLE = -8;
+const PENIBLE = -6;
 export const CONFORT_EVENEMENT: Record<string, number> = {
   'canicule-clim': 4, 'canicule-ventilateur': -3, 'gris-film': 4, 'gris-rien': -5, 'prix-veilles': -2, 'panne-attendre': -3,
 };
@@ -28,25 +31,48 @@ export const humeur = (moral: number): Humeur =>
 export const CONSO_SOIR: Record<Humeur, number> = { forme: 0.95, bien: 1, fatigue: 1.15, bout: 1.35 };
 export const facteurFamille = (moral: number): number => CONSO_SOIR[humeur(moral)];
 
-export const confort = (a: Appareil, saison: Saison, c: Creneau): number => CONFORT[a][saison][c];
-export const penible = (a: Appareil, saison: Saison, c: Creneau): boolean => confort(a, saison, c) <= PENIBLE;
+export interface Bruit { qui: string; heures: number }
+/** Qui la machine réveille, et combien d'heures. */
+export function bruit(foyer: FoyerId, h: Heure): Bruit[] {
+  return FOYERS[foyer].sommeil.map((d) => ({ qui: d.qui, heures: recouvrement(h, DUREE_MACHINE, [d]) })).filter((b) => b.heures > 0);
+}
+
+/** Points de moral dus à un appareil lancé à cette heure. */
+export function confort(foyer: FoyerId, a: Appareil, saison: Saison, h: Heure): number {
+  if (a === 'machine') {
+    const heures = Math.max(0, ...bruit(foyer, h).map((b) => b.heures));
+    return heures > 0 ? Math.max(BRUIT_MAX, heures * BRUIT_PAR_HEURE) : MACHINE_TRANQUILLE;
+  }
+  if (a === 'ballon') return douchesDuJour(foyer, saison, h).reduce((s, d) => s + EAU[d.eau], 0);
+  return 1;
+}
+export const penible = (foyer: FoyerId, a: Appareil, saison: Saison, h: Heure): boolean => confort(foyer, a, saison, h) <= PENIBLE;
+
+/** La voiture ne peut charger que quand elle est là, pendant toute la recharge. */
+export const voitureLa = (foyer: FoyerId, h: Heure): boolean => recouvrement(h, DUREE_VOITURE, FOYERS[foyer].voitureAbsente) === 0;
 
 const APPAREILS: readonly Appareil[] = ['machine', 'ballon', 'voiture'];
-export function confortAppareils(heures: Record<Appareil, Creneau>, saison: Saison, voiture: boolean): number {
-  return APPAREILS.reduce((s, a) => s + (a === 'voiture' && !voiture ? 0 : confort(a, saison, heures[a])), 0);
+export function confortAppareils(foyer: FoyerId, heures: Record<Appareil, Heure>, saison: Saison, voiture: boolean): number {
+  return APPAREILS.reduce((s, a) => s + (a === 'voiture' && !voiture ? 0 : confort(foyer, a, saison, heures[a])), 0);
 }
 export function moralSuivant(moral: number, effet: number): number {
   return Math.min(100, Math.max(0, moral + (MORAL_REPOS - moral) * RETOUR + effet));
 }
 
-/** Vrai si la famille, à bout, refuse cet appareil à cette heure. */
-export const refuse = (moral: number, a: Appareil, saison: Saison, c: Creneau): boolean =>
-  humeur(moral) === 'bout' && penible(a, saison, c);
-const REPLI: Record<Appareil, Creneau> = { machine: 'midi', ballon: 'soir', voiture: 'soir' };
-/** Remplace les heures refusées par la famille. */
-export function accepter(etat: Pick<Etat, 'moral' | 'tour'>, heures: Record<Appareil, Creneau>): Record<Appareil, Creneau> {
+/** Pourquoi cette heure n'est pas jouable, ou null. */
+export function empechement(etat: Pick<Etat, 'moral' | 'foyer'>, a: Appareil, saison: Saison, h: Heure): 'absente' | 'refus' | null {
+  if (a === 'voiture') return voitureLa(etat.foyer, h) ? null : 'absente';
+  return humeur(etat.moral) === 'bout' && penible(etat.foyer, a, saison, h) ? 'refus' : null;
+}
+/** Remplace une heure impossible par l'heure permise la plus proche. */
+export function accepter(etat: Pick<Etat, 'moral' | 'tour' | 'foyer'>, heures: Record<Appareil, Heure>): Record<Appareil, Heure> {
   const saison: Saison = etat.tour % 2 === 0 ? 'ete' : 'hiver';
-  const h = { ...heures };
-  for (const a of APPAREILS) if (refuse(etat.moral, a, saison, h[a])) h[a] = REPLI[a];
-  return h;
+  const r = { ...heures };
+  for (const a of APPAREILS) {
+    for (let k = 0; k <= 24 && empechement(etat, a, saison, r[a]); k++) {
+      const apres = (heures[a] + k / 2) % 24, avant = (heures[a] - k / 2 + 24) % 24;
+      r[a] = !empechement(etat, a, saison, apres) ? apres : avant;
+    }
+  }
+  return r;
 }

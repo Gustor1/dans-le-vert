@@ -1,31 +1,30 @@
-// Euros d'un semestre, à partir des flux d'une journée type.
-import { consommationDuJour, PERIODES, type ParPeriode } from './energie';
-import { JOURS_PAR_TOUR } from './hypotheses';
-import type { Appareil, Creneau, FluxPeriode, Periode, Saison } from './types';
+// Euros d'une saison, à partir de la journée type.
+import { consommationDuJour, pasCreux, type Journee } from './energie';
+import { NB_PAS } from './horloge';
+import { JOURS } from './hypotheses';
+import type { Appareil, FoyerId, Heure, Saison } from './types';
 
 export interface Prix { plein: number; creux: number; vente: number }
 
-export const prixAchat = (prix: Prix, periode: Periode): number => (periode === 'nuit' ? prix.creux : prix.plein);
+/** Les réglages d'avant le jeu : ce que la famille faisait sans panneaux, déjà en profitant des heures creuses la nuit. */
+export const APPAREILS_REFERENCE: Record<FoyerId, Record<Appareil, Heure>> = {
+  martin: { machine: 4, ballon: 2, voiture: 2 },
+  weber: { machine: 5, ballon: 3, voiture: 3 },
+  diallo: { machine: 5, ballon: 2, voiture: 14 },
+};
 
 /** Maison de référence : sans panneaux ni batterie, appareils en heures creuses.
  *  Les surcroîts d'un événement (clim...) n'y sont pas : sinon consommer plus « rapporterait ». */
-export const APPAREILS_REFERENCE: Record<Appareil, Creneau> = { machine: 'soir', ballon: 'soir', voiture: 'soir' };
-
-const facture = (achats: ParPeriode, prix: Prix): number =>
-  JOURS_PAR_TOUR * PERIODES.reduce((s, p) => s + achats[p] * prixAchat(prix, p), 0);
-
-export function factureReference(saison: Saison, voiture: boolean, prix: Prix): number {
-  return facture(consommationDuJour(saison, APPAREILS_REFERENCE, voiture), prix);
+export function factureReference(foyer: FoyerId, saison: Saison, voiture: boolean, prix: Prix): number {
+  const c = consommationDuJour(foyer, saison, APPAREILS_REFERENCE[foyer], voiture);
+  const creux = pasCreux(foyer, saison);
+  let s = 0;
+  for (let i = 0; i < NB_PAS; i++) s += c[i]! * (creux[i] ? prix.creux : prix.plein);
+  return s * JOURS[saison];
 }
 
-export function compterEuros(flux: FluxPeriode[], reference: number, prix: Prix): { gain: number; recetteVente: number; factureReseau: number } {
-  const achats: ParPeriode = { matin: 0, midi: 0, soir: 0, nuit: 0 };
-  let vendu = 0;
-  for (const f of flux) {
-    achats[f.periode] += f.reseauVersMaison;
-    vendu += f.panneauxVersReseau;
-  }
-  const factureReseau = facture(achats, prix);
-  const recetteVente = vendu * JOURS_PAR_TOUR * prix.vente;
+export function compterEuros(j: Journee, saison: Saison, reference: number, prix: Prix): { gain: number; recetteVente: number; factureReseau: number } {
+  const factureReseau = (j.achatPlein * prix.plein + j.achatCreux * prix.creux) * JOURS[saison];
+  const recetteVente = j.vendu * JOURS[saison] * prix.vente;
   return { gain: reference - factureReseau + recetteVente, recetteVente, factureReseau };
 }

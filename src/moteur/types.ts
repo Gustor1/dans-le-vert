@@ -1,9 +1,13 @@
 // Contrat partagé entre le moteur, la scène et l'interface. Aucune dépendance à l'affichage.
 export type Saison = 'ete' | 'hiver';
 export type Meteo = 'soleil' | 'nuages' | 'gris';
-/** Choix offerts au joueur. « soir » = la nuit, en heures creuses (période « nuit » du moteur) ; affiché « Nuit ». */
-export type Creneau = 'matin' | 'midi' | 'soir';
-/** Périodes calculées, dans l'ordre de la journée. */
+/** Heure de départ d'un appareil, sur une vraie horloge : 0 à 23,5, par demi-heure (13.5 = 13 h 30). */
+export type Heure = number;
+/** De `debut` à `fin`, en heures. Passe minuit si fin < debut (22 → 6). fin peut valoir 24. */
+export interface Plage { debut: Heure; fin: Heure }
+export type FoyerId = 'martin' | 'weber' | 'diallo';
+/** Résumé de la journée pour l'affichage : matin 6-11 h, midi 11-17 h, soir 17-22 h, nuit 22-6 h.
+ *  Le calcul, lui, se fait par demi-heure. Ces périodes ne disent PAS si l'heure est creuse : voir `achatCreux`. */
 export type Periode = 'matin' | 'midi' | 'soir' | 'nuit';
 export type Appareil = 'machine' | 'ballon' | 'voiture';
 /**
@@ -18,7 +22,7 @@ export interface OptionEvenement { id: string; titre: string; detail: string; co
 export interface Evenement { type: TypeEvenement; titre: string; texte: string; options: OptionEvenement[] }
 
 export interface Choix {
-  appareils: Record<Appareil, Creneau>;
+  appareils: Record<Appareil, Heure>;
   batterie: ModeBatterie;
   achat: Achat | null;
   /** id de l'option choisie si l'état contient un événement, sinon null */
@@ -35,6 +39,8 @@ export interface FluxPeriode {
   panneauxVersReseau: number;
   batterieVersMaison: number;
   reseauVersMaison: number;
+  /** part de reseauVersMaison achetée en heures creuses */
+  achatCreux: number;
   /** pertes de la batterie, comptées à la charge */
   pertes: number;
   /** contenu de la batterie à la fin de la période */
@@ -58,16 +64,25 @@ export interface Bilan {
   tour: number;      // 0 à 39
   annee: number;     // 1 à 20
   saison: Saison;
+  foyer: FoyerId;
   meteoPrevue: Meteo;
   meteo: Meteo;      // météo réelle
   choix: Choix;
   flux: FluxPeriode[];       // 4 périodes, dans l'ordre
   jour: TotauxEnergie;       // journée type
-  semestre: TotauxEnergie;   // jour × nombre de jours du semestre
-  /** € du semestre : facture évitée par rapport à la même maison sans panneaux, plus la vente. Peut être négatif. */
+  semestre: TotauxEnergie;   // jour × nombre de jours de la saison (été 214, hiver 151)
+  /** heures réelles des appareils : celles du joueur, ou celles du pilotage */
+  heures: Record<Appareil, Heure>;
+  douches: Douche[];
+  /** € de la saison : facture évitée par rapport à la même maison sans panneaux, plus la vente. Peut être négatif. */
   gain: number;
   recetteVente: number;
+  /** € de courant acheté, hors abonnement */
   factureReseau: number;
+  /** € d'abonnement du semestre : le même avec ou sans panneaux, donc absent du gain */
+  abonnement: number;
+  /** € de courant qu'aurait payé la même maison sans panneaux, hors abonnement */
+  factureSansPanneaux: number;
   /** € dépensés ce tour : achat + événement (positif) */
   depense: number;
   compteAvant: number;
@@ -81,8 +96,12 @@ export interface Bilan {
   phrase: string;
 }
 
+/** Une douche ou un bain de la journée type. */
+export interface Douche { qui: string; heure: Heure; bain: boolean; eau: 'chaude' | 'tiede' | 'froide' }
+
 export interface Etat {
   graine: number;
+  foyer: FoyerId;
   tour: number;      // prochain tour à jouer ; 40 = partie finie
   compte: number;    // €
   puissance: number; // kWc installés

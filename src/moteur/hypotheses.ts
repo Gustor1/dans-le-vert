@@ -1,26 +1,18 @@
 // Hypothèses de JEU : aucun chiffre réel ici (prix, coûts, production : voir ../donnees.ts).
 // Chaque valeur est une simplification assumée, à citer dans « Comment c'est calculé ».
-import type { Meteo, Periode, Saison, TypeEvenement } from './types';
+import type { Meteo, Saison, TypeEvenement } from './types';
 
-/** Un tour = une journée type répétée pendant un demi-an. */
-export const JOURS_PAR_TOUR = 365 / 2;
+/** Un tour = une journée type répétée toute la saison. Les saisons sont celles des heures creuses :
+ *  été du 1er avril au 31 octobre, hiver du 1er novembre au 31 mars (CRE). */
+export const JOURS: Record<Saison, number> = { ete: 214, hiver: 151 };
 
-/** Consommation de base (hors machine, ballon, voiture), kWh par jour. L'hiver compte plus d'éclairage,
- *  de cuisine et d'appoint. Avec la machine et le ballon, l'année tombe à moins de 5 % de DONNEES.consommationAnnuelle. */
-export const BASE_PAR_JOUR: Record<Saison, number> = { ete: 5.5, hiver: 9 };
-/** Répartition de cette base dans la journée. */
-export const PART_BASE: Record<Periode, number> = { matin: 0.25, midi: 0.15, soir: 0.4, nuit: 0.2 };
+/** Dans une demi-heure, soleil et besoins ne tombent pas toujours ensemble : un nuage passe, la bouilloire démarre.
+ *  Part du soleil disponible que la maison utilise vraiment en direct. */
+export const SIMULTANEITE = 0.8;
 
-/** Répartition de la production dans la journée. */
-export const PART_SOLEIL: Record<Saison, Record<Periode, number>> = {
-  ete: { matin: 0.22, midi: 0.58, soir: 0.2, nuit: 0 },
-  hiver: { matin: 0.18, midi: 0.74, soir: 0.08, nuit: 0 },
-};
-
-/** Dans une période, soleil et besoins ne tombent pas toujours en même temps : part consommée en direct.
- *  Le matin, on se lève avant que le soleil soit haut ; le soir, on cuisine quand il se couche.
- *  Avec 0,85 partout, la batterie servirait moins l'été que l'hiver, à l'inverse de la réalité. */
-export const SIMULTANEITE: Record<Periode, number> = { matin: 0.7, midi: 0.85, soir: 0.45, nuit: 0 };
+/** Durée d'une tournée de machine (lave-linge, lave-vaisselle) et d'une recharge de voiture, en heures. */
+export const DUREE_MACHINE = 2;
+export const DUREE_VOITURE = 2;
 
 /** Effet brut du temps sur la production, avant recalage (voir alea.ts : la moyenne de saison vaut 1). */
 export const EFFET_METEO: Record<Meteo, number> = { soleil: 1.25, nuages: 1, gris: 0.65 };

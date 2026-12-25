@@ -4,17 +4,18 @@ import { effetEvenement, tirerEvenement } from '../evenements/index';
 import { COUT_ACHAT, installer, raisonRefus } from './achats';
 import { aleaDuTour, facteurMeteo, meteoDuTour } from './alea';
 import { APPAREILS_REFERENCE, compterEuros, factureReference, type Prix } from './economie';
-import { consommationDuJour, multiplier, productionDuJour, repartirProduction, simulerJournee, totaliser } from './energie';
-import { CONFORT_EVENEMENT, CONFORT_VERT, MORAL_DEPART, accepter, confortAppareils, facteurFamille, moralSuivant, penible, refuse } from './famille';
-import { ANNEE_VOITURE, DEPART, JOURS_PAR_TOUR, KWC_PAR_PANNEAU, SURUSURE_USAGE } from './hypotheses';
+import { douchesDuJour } from './eau';
+import { consommationDuJour, multiplier, pasCreux, productionDuJour, repartirProduction, simulerJournee, totaliser } from './energie';
+import { CONFORT_EVENEMENT, CONFORT_VERT, MORAL_DEPART, accepter, confortAppareils, empechement, facteurFamille, moralSuivant, penible } from './famille';
+import { heureValide, NB_PAS } from './horloge';
+import { ANNEE_VOITURE, DEPART, JOURS, KWC_PAR_PANNEAU, SURUSURE_USAGE } from './hypotheses';
 import { phraseDuBilan } from './phrases';
-import type { Achat, Appareil, Bilan, Choix, Creneau, Etat, Evenement, ModeBatterie, Saison } from './types';
+import type { Achat, Appareil, Bilan, Choix, Etat, Evenement, FoyerId, Heure, ModeBatterie, Saison } from './types';
 
 export const NB_TOURS = 40;
 export function saisonDuTour(tour: number): Saison { return tour % 2 === 0 ? 'ete' : 'hiver'; }
 export function anneeDuTour(tour: number): number { return Math.floor(tour / 2) + 1; }
 
-const CRENEAUX: readonly Creneau[] = ['soir', 'midi', 'matin'];
 const MODES: readonly ModeBatterie[] = ['garder', 'vendre'];
 const ACHATS: readonly Achat[] = ['panneau', 'batterie', 'pilotage'];
 const APPAREILS: readonly Appareil[] = ['machine', 'ballon', 'voiture'];
@@ -24,9 +25,10 @@ function previsionDuTour(graine: number, tour: number, evenement: Evenement | nu
   return { meteo: m.prevue, confiance: m.confiance };
 }
 
-export function nouvellePartie(graine: number): Etat {
+export function nouvellePartie(graine: number, foyer: FoyerId = 'martin'): Etat {
   return {
     graine,
+    foyer,
     tour: 0,
     compte: -(DEPART.puissance * DONNEES.coutPanneaux.valeur + DEPART.batterie * DONNEES.coutBatterie.valeur),
     puissance: DEPART.puissance,
@@ -47,14 +49,17 @@ export function nouvellePartie(graine: number): Etat {
   };
 }
 
+/** Une heure de journée où personne ne dort. */
+const MACHINE_DEPART: Record<FoyerId, Heure> = { martin: 18, weber: 10, diallo: 18 };
+
 /** Réglages du tour précédent, sans achat. Pour un événement : l'option gratuite, sauf une panne, qu'on répare
  *  (sinon rejouer « mêmes réglages » laisserait l'installation en panne jusqu'à la fin). */
 export function choixParDefaut(etat: Etat): Choix {
   const dernier = etat.historique.at(-1)?.choix;
   const options = etat.evenement?.options ?? [];
   return {
-    // Au départ, la machine tourne à midi : la nuit, elle réveille la famille.
-    appareils: accepter(etat, dernier?.appareils ?? { ...APPAREILS_REFERENCE, machine: 'midi' }),
+    // Au départ : les habitudes d'avant les panneaux, sauf la machine, qui réveillait la famille.
+    appareils: accepter(etat, dernier?.appareils ?? { ...APPAREILS_REFERENCE[etat.foyer], machine: MACHINE_DEPART[etat.foyer] }),
     batterie: dernier?.batterie ?? 'garder',
     achat: null,
     evenement: ((etat.evenement?.type === 'panne' ? undefined : options.find((o) => o.cout === 0)) ?? options[0])?.id ?? null,
@@ -64,8 +69,10 @@ export function choixParDefaut(etat: Etat): Choix {
 function valider(etat: Etat, choix: Choix): void {
   if (etat.tour >= NB_TOURS) throw new Error('La partie est finie : il n\'y a plus de tour à jouer.');
   for (const a of APPAREILS) {
-    if (!CRENEAUX.includes(choix.appareils?.[a])) throw new Error(`Créneau inconnu pour « ${a} » : choisis matin, midi ou soir.`);
-    if (!etat.pilotage && (a !== 'voiture' || etat.voiture) && refuse(etat.moral, a, saisonDuTour(etat.tour), choix.appareils[a])) throw new Error(`La famille refuse cette heure pour « ${a} ».`);
+    if (!heureValide(choix.appareils?.[a])) throw new Error(`Heure inconnue pour « ${a} » : choisis une demi-heure entre 0 et 23,5.`);
+    if (etat.pilotage || (a === 'voiture' && !etat.voiture)) continue;
+    const non = empechement(etat, a, saisonDuTour(etat.tour), choix.appareils[a]);
+    if (non) throw new Error(non === 'absente' ? 'La voiture n\'est pas là à cette heure.' : `La famille refuse cette heure pour « ${a} ».`);
   }
   if (!MODES.includes(choix.batterie)) throw new Error('Réglage de batterie inconnu : choisis garder ou vendre.');
   if (choix.achat !== null) {
@@ -103,21 +110,29 @@ export function jouer(etat: Etat, choix: Choix, options: { phrase?: boolean } = 
   const facteur = facteurMeteo(saison, meteo, typeEvenement) * (e.interne.santePanneaux ?? 1) * (effet?.facteurProduction ?? 1);
   const production = repartirProduction(saison, productionDuJour(saison, e.puissance, facteur));
   const prix: Prix = { plein: e.prixPlein, creux: e.prixCreux, vente: e.prixVente };
-  const reference = factureReference(saison, e.voiture, prix);
+  const { foyer } = etat;
+  const reference = factureReference(foyer, saison, e.voiture, prix);
   const facteurSoir = (effet?.facteurConsoSoir ?? 1) * facteurFamille(etat.moral);
+  const creux = pasCreux(foyer, saison);
   const essayer = (appareils: Choix['appareils']) => {
-    const consommation = consommationDuJour(saison, appareils, e.voiture, facteurSoir);
-    const flux = simulerJournee(production, consommation, e.batterie, choix.batterie);
-    return { appareils, flux, euros: compterEuros(flux, reference, prix) };
+    const consommation = consommationDuJour(foyer, saison, appareils, e.voiture, facteurSoir);
+    const j = simulerJournee(production, consommation, creux, e.batterie, choix.batterie);
+    return { appareils, flux: j.flux, euros: compterEuros(j, saison, reference, prix) };
   };
-  let journee = essayer(choix.appareils);
+  let journee = essayer(e.pilotage ? accepter({ moral: 0, tour, foyer }, APPAREILS_REFERENCE[foyer]) : choix.appareils);
   if (e.pilotage) {
-    // Le pilotage connaît la météo réelle : il garde le meilleur placement, sans jamais gâcher la vie de la famille.
-    journee = essayer({ machine: 'midi', ballon: 'soir', voiture: 'soir' });
-    for (const machine of CRENEAUX) for (const ballon of CRENEAUX) for (const voiture of e.voiture ? CRENEAUX : CRENEAUX.slice(0, 1)) {
-      if (penible('machine', saison, machine) || penible('ballon', saison, ballon) || penible('voiture', saison, voiture)) continue;
-      const essai = essayer({ machine, ballon, voiture });
-      if (essai.euros.gain > journee.euros.gain + 1e-9) journee = essai;
+    // Le pilotage connaît la météo réelle : il cherche la meilleure heure, un appareil à la fois, le plus gros d'abord,
+    // sans jamais gâcher la vie de la famille.
+    for (let passe = 0; passe < 2; passe++) {
+      for (const a of e.voiture ? (['voiture', 'ballon', 'machine'] as const) : (['ballon', 'machine'] as const)) {
+        const depart = journee.appareils;
+        for (let i = 0; i < NB_PAS; i++) {
+          const h = i / 2;
+          if (h === depart[a] || empechement({ moral: 0, foyer }, a, saison, h) || penible(foyer, a, saison, h)) continue;
+          const essai = essayer({ ...depart, [a]: h });
+          if (essai.euros.gain > journee.euros.gain + 1e-9) journee = essai;
+        }
+      }
     }
   }
   const jour = totaliser(journee.flux);
@@ -125,21 +140,26 @@ export function jouer(etat: Etat, choix: Choix, options: { phrase?: boolean } = 
   // 3. Le compte.
   const compteApres = etat.compte - depense + journee.euros.gain;
   const passageAuVert = etat.anneeVert === null && compteApres >= 0;
-  const effetMoral = confortAppareils(journee.appareils, saison, e.voiture)
+  const effetMoral = confortAppareils(foyer, journee.appareils, saison, e.voiture)
     + (CONFORT_EVENEMENT[choix.evenement ?? ''] ?? 0) + (passageAuVert ? CONFORT_VERT : 0);
   const moralApres = moralSuivant(etat.moral, effetMoral);
   const sansPhrase: Omit<Bilan, 'phrase'> = {
     tour,
     annee: anneeDuTour(tour),
     saison,
+    foyer,
     meteoPrevue: etat.prevision.meteo,
     meteo,
     // Les heures demandées par le joueur ; avec le pilotage, les flux montrent les heures réelles.
     choix: { appareils: { ...choix.appareils }, batterie: choix.batterie, achat: choix.achat, evenement: choix.evenement },
     flux: journee.flux,
     jour,
-    semestre: multiplier(jour, JOURS_PAR_TOUR),
+    semestre: multiplier(jour, JOURS[saison]),
+    heures: { ...journee.appareils },
+    douches: douchesDuJour(foyer, saison, journee.appareils.ballon),
     ...journee.euros,
+    abonnement: (DONNEES.abonnement.valeur * JOURS[saison]) / 365,
+    factureSansPanneaux: reference,
     depense,
     compteAvant: etat.compte,
     compteApres,
@@ -151,7 +171,7 @@ export function jouer(etat: Etat, choix: Choix, options: { phrase?: boolean } = 
 
   // 4. Le temps passe : usure, prix, voiture, événement suivant, puis prévision.
   const cycles = e.batterieNeuve > 0 ? Math.min(1, jour.stockee / e.batterieNeuve) : 0;
-  const usure = (DONNEES.usureBatterie.valeur / 2) * (1 + SURUSURE_USAGE * cycles);
+  const usure = ((DONNEES.usureBatterie.valeur * JOURS[saison]) / 365) * (1 + SURUSURE_USAGE * cycles);
   e.batterie = Math.max(0, e.batterie - e.batterieNeuve * usure);
   e.interne.santePanneaux = (e.interne.santePanneaux ?? 1) * Math.sqrt(1 - DONNEES.usurePanneaux.valeur);
   e.compte = compteApres;
