@@ -1,0 +1,129 @@
+import type { Achat, Etat } from '../moteur/types';
+
+const ESP = '\u00a0';
+const MOINS = '\u2212';
+
+const nombre = (n: number): string => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ESP);
+
+/** Valeur entière affichée. Un compte négatif ne s'affiche jamais « 0 » : le signe et le texte resteraient contradictoires. */
+export const entier = (x: number): number => (x < 0 ? Math.min(-1, Math.round(x)) : Math.round(x));
+
+/** « +1 240 € » ou « −310 € », signe toujours présent. */
+export function eurosSignes(x: number): string {
+  const n = entier(x);
+  return `${n < 0 ? MOINS : '+'}${nombre(Math.abs(n))}${ESP}€`;
+}
+export const euros = (x: number): string => `${nombre(Math.abs(Math.round(x)))}${ESP}€`;
+
+export const NOMS_ACHATS: Record<Achat, [string, string]> = {
+  panneau: ['panneaux', 'panneaux'],
+  batterie: ['batterie', 'batterie'],
+  pilotage: ['pilotage', 'pilotage'],
+};
+
+export interface Resume {
+  comptes: number[];          // du départ (indice 0) à la fin
+  achats: { point: number; achat: Achat }[]; // point = indice dans comptes
+  final: number;
+  bonneFinale: number;
+  premiereAnnee: number | null;
+  /** année à partir de laquelle le compte ne repasse plus dans le rouge */
+  anneeDefinitive: number | null;
+}
+
+const anneeDuPoint = (p: number): number => Math.ceil(p / 2);
+
+export function resumer(etat: Etat, bonne: number[]): Resume {
+  const h = etat.historique;
+  const comptes = h.length ? [h[0].compteAvant, ...h.map((b) => b.compteApres)] : [etat.compte];
+  const final = comptes[comptes.length - 1];
+  const premier = comptes.findIndex((c, i) => i > 0 && c >= 0);
+  let dernierRouge = -1;
+  comptes.forEach((c, i) => { if (c < 0) dernierRouge = i; });
+  return {
+    comptes,
+    achats: h.flatMap((b, i) => (b.choix.achat ? [{ point: i + 1, achat: b.choix.achat }] : [])),
+    final,
+    bonneFinale: bonne.length ? bonne[bonne.length - 1] : final,
+    premiereAnnee: etat.anneeVert ?? (premier > 0 ? anneeDuPoint(premier) : null),
+    anneeDefinitive: final >= 0 ? Math.max(1, anneeDuPoint(dernierRouge + 1)) : null,
+  };
+}
+
+/** Une phrase, tirée uniquement de faits de la partie : pas de cause supposée. */
+export function verdict(r: Resume, graine: number): string {
+  const ecart = r.bonneFinale - r.final;
+  const n = r.achats.length;
+  const nb = r.achats.filter((a) => a.achat === 'batterie').length;
+  const autre = Math.abs(Math.trunc(graine)) % 2 === 1;
+  const fois = (k: number) => (k === 1 ? 'une fois' : `${k}${ESP}fois`);
+
+  if (r.final >= 0) {
+    if (ecart <= 0) {
+      return autre
+        ? `Bravo, tu finis au-dessus de notre bonne stratégie, calculée avec la même météo.`
+        : `Belle partie : même notre bonne stratégie termine derrière toi.`;
+    }
+    if (r.final >= r.bonneFinale * 0.85) {
+      return autre
+        ? `Presque tout le gain possible est dans ta poche : il ne manque que ${euros(ecart)}.`
+        : `Très bien joué, tu termines à ${euros(ecart)} de la bonne stratégie.`;
+    }
+    if (n === 0) {
+      return autre
+        ? `Sans rien acheter, ton installation s'est payée toute seule, mais il restait ${euros(ecart)} à aller chercher.`
+        : `Ta petite installation est remboursée sans un seul achat : prudent, mais ${euros(ecart)} sous la bonne stratégie.`;
+    }
+    if (r.anneeDefinitive !== null && r.anneeDefinitive >= 15) {
+      return autre
+        ? `C'est remboursé, mais tard : il restait peu d'années pour en profiter.`
+        : `Le remboursement est arrivé tard, mais il est arrivé : tu termines du bon côté.`;
+    }
+    return autre
+      ? `Ton toit te rapporte de l'argent, avec encore ${euros(ecart)} de marge à trouver.`
+      : `Pari réussi : tout est remboursé, et la bonne stratégie montre qu'on peut gagner ${euros(ecart)} de plus.`;
+  }
+
+  if (n === 0) {
+    return autre
+      ? `Rien dépensé en plus, mais la petite installation seule n'a pas fini de se rembourser.`
+      : `Sans achat, le départ dans le rouge n'a pas été tout à fait effacé en 20 ans.`;
+  }
+  if (nb >= 2 && nb >= n / 2) {
+    return autre
+      ? `Tu as agrandi la batterie ${fois(nb)}, et 20 ans n'ont pas suffi à tout rembourser.`
+      : `Beaucoup de batterie, achetée ${fois(nb)} : la facture a baissé, mais moins que ce que tout a coûté.`;
+  }
+  if (r.premiereAnnee !== null) {
+    return `Tu étais dans le vert en année ${r.premiereAnnee}, puis le compte a replongé sans avoir le temps de remonter.`;
+  }
+  return autre
+    ? `Ton installation travaille bien, mais il lui manque encore ${euros(r.final)} pour être payée.`
+    : `Tes factures ont baissé, mais 20 ans n'ont pas suffi pour rembourser tout ce que tu as acheté.`;
+}
+
+export function listeAchats(r: Resume): { achat: Achat; fois: number }[] {
+  return (['panneau', 'batterie', 'pilotage'] as Achat[])
+    .map((achat) => ({ achat, fois: r.achats.filter((a) => a.achat === achat).length }))
+    .filter((x) => x.fois > 0);
+}
+
+/** Description complète de la courbe pour un lecteur d'écran. */
+export function resumeCourbe(r: Resume): string {
+  const mini = Math.min(...r.comptes);
+  const phrases = [
+    `Ton compte part de ${eurosSignes(r.comptes[0])} et termine à ${eurosSignes(r.final)}.`,
+    `Son point le plus bas est ${eurosSignes(mini)}, en année ${Math.max(1, anneeDuPoint(r.comptes.indexOf(mini)))}.`,
+    r.premiereAnnee === null ? 'Il ne passe jamais dans le vert.' : `Il passe dans le vert en année ${r.premiereAnnee}.`,
+    r.achats.length === 0
+      ? 'Aucun achat.'
+      : `Achats : ${r.achats.map((a) => `${NOMS_ACHATS[a.achat][0]} en année ${anneeDuPoint(a.point)}`).join(', ')}.`,
+    `La bonne stratégie termine à ${eurosSignes(r.bonneFinale)}.`,
+  ];
+  return phrases.join(' ');
+}
+
+export function nomDuPoint(p: number): string {
+  if (p === 0) return 'Départ';
+  return `Année ${anneeDuPoint(p)}, ${p % 2 === 1 ? 'été' : 'hiver'}`;
+}

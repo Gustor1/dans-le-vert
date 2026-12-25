@@ -1,0 +1,123 @@
+.fin {
+  --fin-creme: var(--creme, #FFF4DC); --fin-papier: var(--papier, #F7E3B8); --fin-encre: var(--encre, #2A2A3C);
+  --fin-soleil: var(--soleil, #F4B32C); --fin-tuile: var(--tuile, #D2502B); --fin-sapin: var(--sapin, #1E6F4C);
+  --fin-ciel: var(--ciel, #9CCFD0); --fin-nuit: var(--nuit, #26355C); --fin-rose: var(--rose, #F0A58A);
+  --fin-tuile-texte: #9C3416; --fin-sapin-texte: #17563B; --fin-repere: #6F5330;
+  --fin-titres: 'Grandstander Variable', 'Grandstander', ui-rounded, system-ui, sans-serif;
+  box-sizing: border-box; max-width: 480px; min-height: 100dvh; margin: 0 auto;
+  display: flex; flex-direction: column; color: var(--fin-encre); background: var(--fin-creme);
+  font: 17px/1.45 'Atkinson Hyperlegible', system-ui, sans-serif;
+}
+.fin *, .fin *::before, .fin *::after { box-sizing: border-box; }
+.fin :is(p, h1, h2, h3, ol) { margin: 0; padding: 0; }
+.fin :is(h1, h2, h3) { font-family: var(--fin-titres); line-height: 1.15; text-wrap: balance; }
+.fin :focus-visible { outline: 3px solid var(--fin-nuit); outline-offset: 3px; }
+.fin .fin-cache { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* affiche et compteur */
+.fin-tete { position: relative; padding: calc(env(safe-area-inset-top) + 18px) 16px 0; }
+.fin-decor { position: absolute; inset: 0 0 74px; width: 100%; height: calc(100% - 74px); }
+.fin .fin-titre { position: relative; font-size: 30px; font-weight: 800; max-width: 6.5em; min-height: 124px; outline: none; }
+.fin-compteur {
+  position: relative; padding: 14px 12px 10px; border: 4px solid var(--fin-encre); border-radius: 14px;
+  background: #FFFBEF; box-shadow: inset 0 0 0 4px #FFFBEF, inset 0 0 0 6px var(--etat);
+}
+.fin-est-vert { --etat: var(--fin-sapin); }
+.fin-est-rouge { --etat: var(--fin-tuile); }
+.fin-rouleaux { --h: 76px; display: flex; justify-content: center; align-items: center; gap: 4px; font: 800 60px/var(--h) var(--fin-titres); }
+.fin-signe { width: 40px; text-align: center; color: var(--etat); }
+.fin-euro { margin-left: 4px; font-size: 40px; }
+.fin-rouleau {
+  position: relative; width: 48px; height: var(--h); overflow: hidden; border-radius: 5px; color: var(--fin-creme); background: var(--fin-encre); text-align: center;
+}
+.fin-rouleau::after { content: ''; position: absolute; inset: 0; background: linear-gradient(#0008, #0000 14% 86%, #0008); }
+.fin-millier { margin-left: 7px; }
+.fin-bande { display: block; transform: translateY(calc(var(--chiffre) * var(--h) * -1)); animation: fin-roule 1.1s cubic-bezier(.2, .8, .25, 1) var(--retard) backwards; }
+.fin-bande > span { display: block; height: var(--h); padding-top: 4px; }
+.fin-serre { --h: 64px; font-size: 46px; }
+.fin-serre .fin-rouleau { width: 38px; }
+@keyframes fin-roule { from { transform: translateY(0); } }
+.fin .fin-plaque { width: fit-content; margin: 10px auto 0; padding: 5px 18px 3px; border-radius: 4px; font: 800 22px/1.2 var(--fin-titres); color: #FFFBEF; background: var(--fin-sapin); }
+.fin-est-rouge .fin-plaque { background: #B8401F; }
+
+.fin-mot { padding: 20px 20px 0; }
+.fin .fin-verdict { font: 700 21px/1.28 var(--fin-titres); text-wrap: pretty; }
+.fin .fin-passage-texte { margin-top: 10px; }
+
+/* courbe */
+.fin-courbe { padding-top: 28px; }
+.fin-courbe > h2, .fin-decisions > h2 { padding: 0 20px; font-size: 22px; font-weight: 800; }
+.fin-lecture { min-height: 56px; padding: 6px 20px 0; font-size: 16px; line-height: 1.35; }
+.fin .fin-aide { padding-top: 2px; }
+.fin-date { font-weight: 700; }
+.fin-date span { font-weight: 400; }
+.fin-valeurs { display: flex; flex-wrap: wrap; gap: 0 16px; }
+.fin-valeurs svg { width: 22px; height: 8px; margin-right: 6px; vertical-align: middle; }
+.fin-valeurs path { fill: none; stroke-width: 3.5; }
+.fin-trace { touch-action: pan-y; cursor: crosshair; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+.fin-trace svg { display: block; }
+.fin-trace path[class] { fill: none; }
+.fin-trait-vert { stroke: var(--fin-sapin); }
+.fin-trait-rouge { stroke: var(--fin-tuile); }
+.fin-trait-bonne { stroke: var(--fin-repere); stroke-dasharray: 5 4; }
+.fin-grille { stroke: var(--fin-encre); stroke-width: 1; opacity: .13; }
+.fin-graduation { stroke: var(--fin-encre); stroke-width: 1.5; }
+.fin-zero { stroke: var(--fin-encre); stroke-width: 2.5; }
+.fin-axe { stroke: var(--fin-creme); stroke-width: 4; paint-order: stroke; font: 13px 'Atkinson Hyperlegible', system-ui, sans-serif; fill: var(--fin-encre); }
+.fin-axe-zero { font-weight: 700; font-size: 15px; }
+.fin-ligne-toi { stroke-width: 4; stroke-linejoin: round; }
+.fin-ligne-bonne { stroke: var(--fin-repere); stroke-width: 2.5; stroke-dasharray: 7 5; stroke-linejoin: round; }
+.fin-ligne-fond { stroke: var(--fin-creme); stroke-width: 5; stroke-linejoin: round; opacity: .75; }
+.fin-ligne-fond-toi { stroke-width: 8; opacity: 1; }
+.fin-tige { stroke: var(--fin-encre); stroke-width: 1.2; opacity: .5; }
+.fin-accolade { stroke: var(--fin-encre); stroke-width: 2; }
+.fin-point-achat { fill: var(--fin-encre); stroke: var(--fin-creme); stroke-width: 2; }
+.fin-passage { fill: var(--fin-soleil); stroke: var(--fin-encre); stroke-width: 2.5; }
+.fin-fois { font: 700 15px var(--fin-titres); fill: var(--fin-encre); }
+.fin-etiquette { font-family: var(--fin-titres); font-weight: 800; fill: var(--fin-encre); stroke: var(--fin-creme); stroke-width: 4; paint-order: stroke; stroke-linejoin: round; }
+.fin-etiquette-vert { fill: var(--fin-sapin-texte); }
+.fin-etiquette-rouge { fill: var(--fin-tuile-texte); }
+.fin-etiquette-bonne { fill: #5A4224; }
+.fin-fil { stroke: var(--fin-encre); stroke-width: 1.5; }
+.fin-point-toi { fill: var(--fin-encre); stroke: var(--fin-creme); stroke-width: 2.5; }
+.fin-point-bonne { fill: var(--fin-creme); stroke: var(--fin-repere); stroke-width: 2.5; }
+.fin-anime .fin-lignes { animation: fin-trace 1.8s .5s ease-in-out backwards; }
+.fin-anime .fin-marques { animation: fin-parait .4s 2s backwards; }
+@keyframes fin-trace { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+@keyframes fin-parait { from { opacity: 0; } }
+.fin .fin-legende { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; padding: 8px 20px 0; font-size: 16px; }
+.fin-legende-item { display: inline-flex; align-items: center; gap: 6px; }
+.fin-legende svg { width: 22px; height: 22px; }
+
+.fin-chiffres { padding: 4px 20px 0; font-size: 16px; }
+.fin-chiffres summary { min-height: 44px; padding: 10px 0; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.fin-chiffres table { width: 100%; border-collapse: collapse; font-size: 15px; font-variant-numeric: tabular-nums; }
+.fin-chiffres :is(th, td) { padding: 6px 4px; border-bottom: 1px solid #2A2A3C33; text-align: right; vertical-align: bottom; }
+.fin-chiffres :is(th:first-child, th:last-child, td:last-child) { text-align: left; }
+.fin-chiffres :is(th:last-child, td:last-child) { padding-left: 12px; }
+
+/* décisions */
+.fin-decisions { margin-top: 24px; padding: 24px 0 26px; background: var(--fin-papier); }
+.fin-decisions ol { list-style: none; padding: 0 20px; }
+.fin-decisions li { padding: 16px 0 0; }
+.fin-decisions li + li { margin-top: 16px; border-top: 2px dashed #2A2A3C66; }
+.fin .fin-effet { display: flex; align-items: baseline; gap: 8px; }
+.fin-effet b { font: 800 32px/1.1 var(--fin-titres); }
+.fin-gain .fin-effet { color: var(--fin-sapin-texte); }
+.fin-perte .fin-effet { color: var(--fin-tuile-texte); }
+.fin-decisions h3 { margin-top: 4px; font-size: 19px; font-weight: 700; }
+.fin .fin-quand { margin-bottom: 4px; font-size: 15px; }
+.fin .fin-note { padding: 16px 20px; font-size: 15px; }
+
+/* actions, sous le pouce */
+.fin-actions {
+  position: sticky; bottom: 0; z-index: 2; margin-top: auto; display: flex; gap: 12px;
+  padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); background: var(--fin-creme); border-top: 3px solid var(--fin-encre);
+}
+.fin-bouton {
+  min-height: 54px; padding: 4px 16px 0; border: 3px solid var(--fin-encre); border-radius: 12px; cursor: pointer;
+  font: 800 20px/1 var(--fin-titres); color: var(--fin-encre); background: var(--fin-creme); touch-action: manipulation;
+}
+.fin-rejouer { flex: 1; background: var(--fin-soleil); box-shadow: 0 4px 0 var(--fin-encre); }
+.fin-bouton:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--fin-encre); }
+@media (prefers-reduced-motion: reduce) { .fin *, .fin *::before { animation: none !important; } }

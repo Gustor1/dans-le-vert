@@ -1,0 +1,278 @@
+/* Le compteur : plaque émaillée bleue, rouleaux ivoire, volet et disque.
+   Toutes les cotes sont en « --u » : 1/260 de la largeur réelle du compteur. */
+
+.compteur {
+  position: relative;
+  box-sizing: border-box;
+  width: var(--compteur-largeur, 260px);
+  max-width: 100%;
+  aspect-ratio: 260 / 84;
+  container-type: inline-size;
+  font-family: var(--police-titre, 'Grandstander Variable'), 'Trebuchet MS', sans-serif;
+  color: var(--encre, #2a2a3c);
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.compteur *,
+.compteur *::before,
+.compteur *::after {
+  box-sizing: border-box;
+}
+
+.compteur > * {
+  --u: calc(100cqw / 260);
+}
+
+/* ---------- La plaque émaillée ---------- */
+
+.compteur-cadre {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  border: calc(2 * var(--u)) solid var(--encre, #2a2a3c);
+  border-radius: calc(11 * var(--u));
+  background: var(--nuit, #26355c);
+  box-shadow: 0 calc(4 * var(--u)) 0 var(--encre, #2a2a3c);
+}
+
+/* filet crème peint, comme sur les plaques de rue */
+.compteur-cadre::before {
+  content: '';
+  position: absolute;
+  inset: calc(2 * var(--u));
+  border: calc(1.5 * var(--u)) solid var(--creme, #fff4dc);
+  border-radius: calc(7 * var(--u));
+}
+
+/* reflet de l'émail, un seul aplat en biais */
+.compteur-cadre::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: calc(9 * var(--u));
+  background: linear-gradient(112deg, transparent 63%, rgb(255 255 255 / 0.13) 63.3% 73%, transparent 73.3% 76%, rgb(255 255 255 / 0.13) 76.3% 78%, transparent 78.3%);
+  pointer-events: none;
+}
+
+/* tout le reste passe devant le reflet : les chiffres restent nets */
+.compteur-cadre > * { z-index: 1; }
+
+/* ---------- Les rouleaux ---------- */
+
+.compteur-fenetre {
+  position: absolute;
+  left: calc(6 * var(--u));
+  right: calc(6 * var(--u));
+  top: calc(5.5 * var(--u));
+  height: calc(44 * var(--u));
+  display: flex;
+  gap: calc(1.5 * var(--u));
+  padding: calc(1.5 * var(--u));
+  border-radius: calc(4 * var(--u));
+  background: #17172a;
+}
+
+.compteur-rouleau {
+  position: relative;
+  flex: 34 1 0;
+  overflow: hidden;
+  border-radius: calc(2 * var(--u));
+  background: var(--creme, #fff4dc);
+}
+
+.compteur-rouleau--signe { flex-grow: 31; }
+.compteur-rouleau--euro { flex-grow: 31; background: var(--papier, #f7e3b8); }
+.compteur-rouleau--millier { margin-right: calc(5 * var(--u)); }
+
+/* l'arrondi du cylindre */
+.compteur-rouleau::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(rgb(23 23 42 / 0.62), rgb(23 23 42 / 0.12) 17%, transparent 30% 70%, rgb(23 23 42 / 0.12) 83%, rgb(23 23 42 / 0.62));
+}
+
+.compteur-bande {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(0.5 * var(--u));
+  will-change: transform;
+}
+
+.compteur-case {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: calc(40 * var(--u));
+  font-size: calc(39 * var(--u));
+  font-weight: 800;
+  line-height: 1;
+  padding-top: calc(5 * var(--u));
+}
+
+.compteur-bande--chiffres { transition: opacity 0.18s linear; }
+.compteur-rouleau.est-vide .compteur-bande--chiffres { opacity: 0.2; }
+
+/* signes dessinés : plus gras et plus nets que ceux de la police */
+.compteur-bande--signe { transition: transform 0.32s cubic-bezier(0.3, 1.35, 0.5, 1); }
+.compteur-bande--signe .compteur-case {
+  position: relative;
+  padding: 0;
+  height: calc(42 * var(--u));
+}
+.compteur-case--moins { background: #bb421f; }
+.compteur-case--plus { background: var(--sapin, #1e6f4c); }
+.compteur-bande--signe .compteur-case::before,
+.compteur-case--plus::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: calc(19 * var(--u));
+  height: calc(6 * var(--u));
+  margin: calc(-3 * var(--u)) 0 0 calc(-9.5 * var(--u));
+  border-radius: calc(1.5 * var(--u));
+  background: var(--creme, #fff4dc);
+}
+.compteur-case--plus::after { transform: rotate(90deg); }
+.compteur-bande--signe { top: calc(-0.5 * var(--u)); }
+.compteur.est-vert .compteur-bande--signe { transform: translateY(-50%); }
+
+/* ---------- Le volet ---------- */
+
+.compteur-volet {
+  position: absolute;
+  left: calc(6 * var(--u));
+  bottom: calc(5.5 * var(--u));
+  width: calc(150 * var(--u));
+  height: calc(22 * var(--u));
+  border-radius: calc(4 * var(--u));
+  background: #17172a;
+  perspective: calc(240 * var(--u));
+}
+
+.compteur-plaque {
+  position: absolute;
+  inset: calc(1 * var(--u));
+  transform-style: preserve-3d;
+  transition: transform 0.38s cubic-bezier(0.45, 0, 0.35, 1.45);
+}
+.compteur.est-vert .compteur-plaque { transform: rotateX(-180deg); }
+
+.compteur-face {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding-top: calc(2 * var(--u));
+  border-radius: calc(3 * var(--u));
+  color: var(--creme, #fff4dc);
+  font-size: calc(17 * var(--u));
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+  -webkit-backface-visibility: hidden;
+  backface-visibility: hidden;
+}
+.compteur-face--rouge { background: #bb421f; }
+.compteur-face--vert { background: var(--sapin, #1e6f4c); transform: rotateX(180deg); }
+
+/* les deux pivots du volet */
+.compteur-face::before,
+.compteur-face::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  width: calc(4 * var(--u));
+  height: calc(4 * var(--u));
+  margin-top: calc(-2 * var(--u));
+  border-radius: 50%;
+  background: var(--papier, #f7e3b8);
+}
+.compteur-face::before { left: calc(5 * var(--u)); }
+.compteur-face::after { right: calc(5 * var(--u)); }
+
+/* ---------- Le disque ---------- */
+
+.compteur-hublot {
+  position: absolute;
+  right: calc(6 * var(--u));
+  bottom: calc(5.5 * var(--u));
+  width: calc(89 * var(--u));
+  height: calc(22 * var(--u));
+  overflow: hidden;
+  border-radius: calc(4 * var(--u));
+  background: #17172a;
+}
+
+.compteur-disque-tranche,
+.compteur-disque-plan {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: calc(78 * var(--u));
+  height: calc(78 * var(--u));
+  margin: calc(-39 * var(--u)) 0 0 calc(-39 * var(--u));
+  border-radius: 50%;
+}
+.compteur-disque-tranche { background: #77797f; transform: translateY(calc(1.7 * var(--u))) scaleY(0.2); }
+.compteur-disque-plan { transform: translateY(calc(-1.2 * var(--u))) scaleY(0.2); }
+
+.compteur-disque {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  /* repère rouge large, puis reflets brossés du métal */
+  background:
+    radial-gradient(circle, #17172a 0 9%, #a9a8a4 9.5% 17%, transparent 17.5%),
+    conic-gradient(var(--tuile, #d2502b) 0 32deg, #e9e4d6 32deg 78deg, #c3c1ba 78deg 120deg, #e9e4d6 120deg 200deg, #b5b4af 200deg 236deg, #e9e4d6 236deg 300deg, #cbc9c1 300deg 360deg);
+  will-change: transform;
+}
+
+/* ---------- La fête ---------- */
+
+.compteur-fete {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.compteur-fete--fond { z-index: 1; }
+.compteur-fete--devant { z-index: 3; }
+
+.compteur-anneau {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: calc(300 * var(--u));
+  height: calc(150 * var(--u));
+  margin: calc(-75 * var(--u)) 0 0 calc(-150 * var(--u));
+  border: calc(10 * var(--u)) solid var(--soleil, #f4b32c);
+  border-radius: 50%;
+  opacity: 0;
+}
+.compteur-anneau--clair { border-color: var(--creme, #fff4dc); border-width: calc(14 * var(--u)); }
+
+.compteur-decoupe {
+  position: absolute;
+  display: block;
+  opacity: 0;
+  will-change: transform, opacity;
+}
+
+/* version sans mouvement : un simple liseré, posé puis retiré */
+.compteur.est-fete-calme .compteur-cadre {
+  outline: calc(4 * var(--u)) solid var(--soleil, #f4b32c);
+  outline-offset: calc(2 * var(--u));
+}
+
+/* réglage immédiat : aucun rouleau ne glisse */
+.compteur.est-net .compteur-plaque,
+.compteur.est-net .compteur-bande { transition: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .compteur-plaque,
+  .compteur-bande { transition: none !important; }
+}
