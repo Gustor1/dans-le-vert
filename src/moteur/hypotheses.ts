@@ -36,6 +36,8 @@ export const KWC_PAR_PANNEAU = 0.5;
 /** Taille d'un achat. */
 export const PAS_PANNEAU = 1;
 export const PAS_BATTERIE = 2;
+/** Premier tour où l'on peut investir : le jeu présente d'abord la machine, le chauffe-eau et la batterie, un par tour. */
+export const TOUR_INVESTIR = 3;
 /** Place sur le toit et dans le garage. Au-delà de 6 kWc, il faudrait souvent changer l'arrivée électrique. */
 export const PUISSANCE_MAX = 6;
 export const BATTERIE_MAX = 15;

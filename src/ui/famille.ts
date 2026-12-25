@@ -132,8 +132,10 @@ const DIT: Record<FoyerId, Repliques> = {
       'batterie-finir': ['paul', 'Elle ne garde plus grand-chose, on fait avec.'],
     },
     humeur: {
-      forme: [['nora', 'On est bien, on fait attention.'], ['lili', 'On est en super forme !']],
-      bien: [['paul', 'Ça va à la maison.'], ['nora', 'Ça roule, la routine.']],
+      forme: [['nora', 'On est bien, on fait attention.'], ['lili', 'On est en super forme !'],
+        ['paul', 'J\'ai éteint le couloir. Deux fois.'], ['nora', 'Tout le monde a bien dormi, un miracle.'], ['lili', 'J\'ai compté : une seule lampe allumée !']],
+      bien: [['paul', 'Ça va à la maison.'], ['nora', 'Ça roule, la routine.'],
+        ['lili', 'Quelqu\'un a vu mon doudou ?'], ['paul', 'Café, cartable, et on est partis.'], ['nora', 'Pas mal, cette petite organisation.']],
       fatigue: [['paul', 'On est fatigués… on allume tout.'], ['nora', 'On traîne des pieds. Un peu de calme ?']],
       bout: [['nora', 'Stop ! Il nous faut du repos.'], ['lili', 'Tout le monde est grognon. Même doudou.']],
     },
@@ -168,8 +170,10 @@ const DIT: Record<FoyerId, Repliques> = {
       'batterie-finir': ['josette', 'Elle garde peu de courant, on fait avec.'],
     },
     humeur: {
-      forme: [['marcel', 'En pleine forme. J\'éteins derrière moi.'], ['josette', 'On a une pêche ! Marcel danse, c\'est dire.']],
-      bien: [['josette', 'Ça va, tout doucement.'], ['marcel', 'Rien à redire. Enfin si, un peu.']],
+      forme: [['marcel', 'En pleine forme. J\'éteins derrière moi.'], ['josette', 'On a une pêche ! Marcel danse, c\'est dire.'],
+        ['filou', 'Filou dort au soleil, comme les panneaux.'], ['marcel', 'Une lampe à la fois, c\'est ma règle.'], ['josette', 'Bien dormi, bien mangé, tout va bien.']],
+      bien: [['josette', 'Ça va, tout doucement.'], ['marcel', 'Rien à redire. Enfin si, un peu.'],
+        ['josette', 'Je note le compteur dans mon carnet.'], ['filou', 'Filou surveille la prise. On ne sait jamais.'], ['marcel', 'De mon temps, le soleil ne payait rien.']],
       fatigue: [['josette', 'On est las… on allume le petit chauffage.'], ['filou', 'Filou boude : la maison est fatiguée.']],
       bout: [['marcel', 'Ça suffit ! On a besoin de repos.'], ['josette', 'On n\'en peut plus. Même Filou se cache.']],
     },
@@ -204,8 +208,10 @@ const DIT: Record<FoyerId, Repliques> = {
       'batterie-finir': ['moussa', 'Elle se vide aussi vite que mon téléphone.'],
     },
     humeur: {
-      forme: [['awa', 'Tout le monde dort bien, ça change tout.'], ['ines', 'On est au top, et on éteint les lumières !']],
-      bien: [['moussa', 'Tranquille, ça va.'], ['awa', 'Ça va, on se croise entre deux portes.']],
+      forme: [['awa', 'Tout le monde dort bien, ça change tout.'], ['ines', 'On est au top, et on éteint les lumières !'],
+        ['moussa', 'J\'ai éteint la console. Si, si, tout seul.'], ['awa', 'Bonne garde, bonne sieste, bonne humeur.'], ['ines', 'J\'explique les panneaux à toute ma classe !']],
+      bien: [['moussa', 'Tranquille, ça va.'], ['awa', 'Ça va, on se croise entre deux portes.'],
+        ['ines', 'Moussa a encore laissé la lumière…'], ['moussa', 'C\'était Inès, pour la lumière.'], ['awa', 'Un mot sur le frigo, et ça tourne.']],
       fatigue: [['awa', 'On est crevés… et tout reste allumé.'], ['moussa', 'Trop fatigué. Ce sera écran et pizza.']],
       bout: [['awa', 'Stop. Cette famille a besoin de dormir.'], ['ines', 'On craque, là. On veut du calme !']],
     },
@@ -216,7 +222,7 @@ const DIT: Record<FoyerId, Repliques> = {
 
 const momentDe = (h: Heure): Moment => (h < 6 || h >= 22 ? 'nuit' : h < 11.5 ? 'matin' : h < 17 ? 'jour' : 'soir');
 /** Toujours la même réplique pendant un tour ; une autre à la même saison de l'année suivante. */
-const auTour = <T>(l: readonly T[], tour: number): T => l[(tour + Math.floor(tour / 2)) % l.length]!;
+const auTour = <T>(l: readonly T[], tour: number): T => l[(tour + Math.floor(tour / l.length)) % l.length]!;
 
 /* ---------- Les têtes ---------- */
 const E = '#2A2A3C';
@@ -502,7 +508,9 @@ export function creerFamille(hote: HTMLElement): Famille {
         : !joue && las(avant) ? auTour(paroles.humeur[avant], tour)
         : nouvelle && (!plainte || plainte.effet > effetEvenement) ? nouvelle
         : plainte ? plainte.ligne
-        : pilote && !las(h) ? auTour(paroles.pilotage, tour)
+        : pilote && !las(h) && (tour % 4 === 0 || (joue && v.bilan?.choix.achat === 'pilotage')) ? auTour(paroles.pilotage, tour >> 2)
+        // Le matin, avec le pilotage, ou un soir sur deux : la vie de la maison plutôt que les appareils.
+        : joue && !las(h) && tour % 2 === 1 ? auTour(paroles.humeur[h], tour + 2)
         : joue && !las(h) && reactions.length ? auTour(reactions, tour).ligne
         : auTour(paroles.humeur[joue ? h : avant], tour);
       const [qui, texte] = ligne;

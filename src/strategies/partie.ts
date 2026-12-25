@@ -1,5 +1,5 @@
 // Outils communs : dérouler une partie avec une politique, assainir un choix.
-import { accepter, choixParDefaut, jouer, nouvellePartie, offres, NB_TOURS } from '../moteur/index';
+import { accepter, choixParDefaut, jouer, nouvellePartie, offres, NB_TOURS, TOUR_INVESTIR } from '../moteur/index';
 import type { Achat, Appareil, Bilan, Choix, Etat, FoyerId, Heure, ModeBatterie } from '../moteur/index';
 
 export type Politique = (etat: Etat) => Choix;
@@ -21,8 +21,9 @@ export function hasard(graine: number): () => number {
   };
 }
 
+/** Comme le joueur : rien à vendre avant TOUR_INVESTIR. */
 export function peutAcheter(etat: Etat, achat: Achat): boolean {
-  return offres(etat).some((o) => o.achat === achat && o.possible);
+  return etat.tour >= TOUR_INVESTIR && offres(etat).some((o) => o.achat === achat && o.possible);
 }
 
 /** Option prise sans réfléchir : réparer une panne, sinon la moins chère. Null sans événement. */

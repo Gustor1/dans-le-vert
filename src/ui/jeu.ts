@@ -1,5 +1,5 @@
 // Enchaîne les écrans : titre, matin, journée, soir, fin. Aucun calcul d'énergie ici.
-import { FOYERS, LISTE_FOYERS, NB_TOURS, accepter, choixParDefaut, jouer, nouvellePartie, offres, saisonDuTour } from '../moteur';
+import { FOYERS, LISTE_FOYERS, NB_TOURS, TOUR_INVESTIR, accepter, choixParDefaut, jouer, nouvellePartie, offres, saisonDuTour } from '../moteur';
 import type { Achat, Appareil, Bilan, Choix, Etat, FluxPeriode, FoyerId, ModeBatterie } from '../moteur/types';
 import { creerScene } from '../scene';
 import { sons } from '../son';
@@ -13,7 +13,7 @@ import { ecrirePartie, lirePartie, oublierPartie } from './sauvegarde';
 
 const DUREE_JOURNEE = 4000;
 /** Une nouveauté par tour. La voiture, elle, arrive quand le moteur le décide. */
-const TOUR_BALLON = 1, TOUR_BATTERIE = 2, TOUR_INVESTIR = 3;
+const TOUR_BALLON = 1, TOUR_BATTERIE = 2;
 type Phase = 'titre' | 'foyer' | 'evenement' | 'matin' | 'achats' | 'journee' | 'soir';
 
 export function lancerJeu(racine: HTMLElement): void {

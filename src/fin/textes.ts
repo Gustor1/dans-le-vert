@@ -102,7 +102,7 @@ export function verdict(r: Resume, graine: number): string {
     return `Tu étais dans le vert en année ${r.premiereAnnee}, puis le compte a replongé sans avoir le temps de remonter.`;
   }
   return autre
-    ? `Ton installation travaille bien, mais il lui manque encore ${euros(r.final)} pour être payée.`
+    ? `Les économies n'ont pas suffi : il manque encore ${euros(r.final)} pour tout rembourser.`
     : `Tes factures ont baissé, mais 20 ans n'ont pas suffi pour rembourser tout ce que tu as acheté.`;
 }
 
