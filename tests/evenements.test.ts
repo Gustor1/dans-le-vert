@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DONNEES } from '../src/donnees';
 import { EFFET_NEUTRE, effetEvenement, tirerEvenement } from '../src/evenements';
+import { JOURS } from '../src/moteur/hypotheses';
 import type { Achat, Bilan, Etat, Evenement } from '../src/moteur/types';
 
 function hasard(graine: number): () => number {
@@ -15,13 +16,13 @@ function hasard(graine: number): () => number {
 
 function etatFactice(p: Partial<Etat> = {}): Etat {
   return {
-    graine: 1, tour: 0, compte: -1500, puissance: 0.5, panneaux: 1, batterie: 1, batterieNeuve: 1, pilotage: false,
+    graine: 1, foyer: 'martin', tour: 0, compte: -1500, puissance: 0.5, panneaux: 1, batterie: 1, batterieNeuve: 1, pilotage: false,
     voiture: false, moral: 60, prixPlein: 0.2142, prixCreux: 0.1589, prixVente: 0.011, prevision: { meteo: 'soleil', confiance: 0.7 },
     evenement: null, anneeVert: null, historique: [], interne: {}, ...p,
   };
 }
 const bilan = (tour: number, evenement: string | null, achat: Achat | null = null) =>
-  ({ tour, choix: { appareils: { machine: 'midi', ballon: 'midi', voiture: 'midi' }, batterie: 'garder', achat, evenement } }) as unknown as Bilan;
+  ({ tour, choix: { appareils: { machine: 13, ballon: 13, voiture: 2 }, batterie: 'garder', achat, evenement } }) as unknown as Bilan;
 
 type Politique = (e: Evenement, alea: () => number) => string;
 const auHasard: Politique = (e, alea) => e.options[Math.floor(alea() * e.options.length)]!.id;
@@ -136,10 +137,11 @@ describe('effets', () => {
 
 // Petit calcul à la main, avec des ordres de grandeur du jeu : le bon choix dépend de la situation.
 describe('dilemmes', () => {
-  /** Coût d'une option en € : dépense + courant du soir acheté sur le semestre. */
+  /** Coût d'une option en € : dépense + courant du soir acheté sur la saison. */
   const coutSoir = (id: string, soirKwh: number, solaireSoirKwh: number, prix: number) => {
+    const jours = JOURS[id.startsWith('gris') ? 'hiver' : 'ete'];
     const e = effetEvenement(etatFactice(), id);
-    return e.cout + Math.max(0, soirKwh * e.facteurConsoSoir - solaireSoirKwh) * 182.5 * prix;
+    return e.cout + Math.max(0, soirKwh * e.facteurConsoSoir - solaireSoirKwh) * jours * prix;
   };
   it('canicule : la clim gagne avec une grosse batterie, le ventilateur sans', () => {
     expect(coutSoir('canicule-clim', 2.2, 5, 0.23)).toBeLessThan(coutSoir('canicule-ventilateur', 2.2, 5, 0.23));

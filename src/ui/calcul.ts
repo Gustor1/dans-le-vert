@@ -224,7 +224,7 @@ function leSoleil(): string {
     <p>Canicule, hiver gris : ça existe, mais la date et la force sont choisies pour le jeu. Un hiver gris retire ${pourcent(1 - h.productionGris)} de production.</p>
     <h3>Les prix dans 20\u00a0ans</h3>
     <p>Personne ne les connaît. Le jeu ajoute ${parAn(DONNEES.haussePrix.valeur)}, plus deux hausses surprises de ${pourcent(h.hausse)} au maximum. Le kWh en heures pleines passe ainsi de ${centimes(P, 0)} à ${centimes(derniere, 0)} la dernière année, ou ${centimes(derniere * (1 + h.hausse) ** 2, 0)} avec les deux surprises.</p>
-    <p class="calcul-effet"><strong>Ce que ça change :</strong> beaucoup. Dans nos essais, si le prix ne montait pas du tout, le même joueur finirait environ 2\u00a0000\u00a0€ plus bas.</p>
+    <p class="calcul-effet"><strong>Ce que ça change :</strong> beaucoup. Dans nos essais, si le prix ne montait pas du tout, le même joueur finirait plus de 2\u00a0000\u00a0€ plus bas : il rembourserait tout juste son installation.</p>
     <h3>Le prix des panneaux</h3>
     <p>Le jeu compte ${eurosRonds(DONNEES.coutPanneaux.valeur)} par kWc, même pour deux panneaux. En vrai, un petit chantier coûte plus cher par panneau.</p>
     <p class="calcul-effet"><strong>Ce que ça change :</strong> le jeu est trop généreux quand tu achètes petit à petit.</p>`;

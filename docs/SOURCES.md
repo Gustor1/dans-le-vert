@@ -70,15 +70,15 @@ Le texte de la CRE cite « 7 h à 11 h ou 17 h à 23 h » comme heures à dépla
 
 ## Ce que la hausse des prix change
 
-100 parties par famille, joueur attentif qui achète trois fois des panneaux (moteur du 25 décembre 2026), compte moyen après 20 ans :
+100 parties par famille, joueur attentif qui achète deux ou trois fois des panneaux, à partir du 4e tour (moteur du 25 décembre 2026), compte moyen après 20 ans :
 
 | Hausse par an | Nora | Josette | Awa |
 |---|---|---|---|
-| 0 % | + 153 € | + 627 € | + 545 € |
-| 2 % (retenu) | + 2 289 € | + 2 925 € | + 2 904 € |
-| 3 % | + 3 554 € | + 4 287 € | + 4 343 € |
+| 0 % | − 416 € | + 42 € | + 14 € |
+| 2 % (retenu) | + 1 717 € | + 2 328 € | + 2 372 € |
+| 3 % | + 2 992 € | + 3 687 € | + 3 816 € |
 
-La page dit « environ 2 000 € plus bas » sans hausse. À refaire si l'équilibre du jeu change.
+La page dit « plus de 2 000 € plus bas », donc tout juste remboursé, sans hausse. À refaire si l'équilibre du jeu change.
 
 ## Reste à vérifier
 
