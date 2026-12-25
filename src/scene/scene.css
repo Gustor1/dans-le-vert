@@ -1,0 +1,32 @@
+.sc-racine{position:relative;width:100%;height:100%;min-height:300px;overflow:hidden;container-type:size;background:#9CCFD0;isolation:isolate;contain:strict;user-select:none;-webkit-user-select:none}
+/* le plateau couvre toujours l'hôte, comme un « slice », et garde 390 × 420 unités */
+.sc-plateau{position:absolute;left:50%;top:50%;width:max(100cqw,calc(100cqh * 390 / 420));aspect-ratio:390/420;transform:translate(-50%,-50%);pointer-events:none}
+.sc-calque{position:absolute;inset:0;width:100%;height:100%;display:block}
+.sc-vol{position:absolute;left:0;top:0;transform-origin:50% 50%}
+.sc-vol>svg{position:absolute;inset:0;width:100%;height:100%;display:block;overflow:visible}
+.sc-anime{will-change:transform,opacity}
+.sc-grain{position:absolute;inset:0;background-size:160px 160px;opacity:.55}
+.sc-ete,.sc-hiver{transition:opacity .7s ease}
+.sc-racine[data-saison=ete] .sc-hiver,.sc-racine[data-saison=hiver] .sc-ete{opacity:0;visibility:hidden;transition:opacity .7s ease,visibility 0s .7s}
+.sc-fondu .sc-lum{transition:opacity .7s ease,visibility .7s}
+.sc-meteo{opacity:0;visibility:hidden;transition:opacity .6s ease,visibility 0s .6s}
+.sc-racine[data-meteo=nuages] .sc-m-nuages,.sc-racine[data-meteo=gris] .sc-m-gris,.sc-racine[data-meteo=soleil] .sc-m-soleil{opacity:1;visibility:visible;transition:opacity .6s ease}
+.sc-derive>svg{overflow:visible}
+.sc-derive{position:absolute;inset:0;animation:sc-derive 26s ease-in-out infinite alternate}
+.sc-derive.sc-lent{animation-duration:41s;animation-direction:alternate-reverse}
+@keyframes sc-derive{from{transform:translateX(-4%)}to{transform:translateX(5%)}}
+.sc-pluie{position:absolute;inset:-60% 0 0;animation:sc-pluie 1.1s linear infinite}
+.sc-pluie>svg{position:absolute;left:0;width:100%;height:auto;display:block}
+.sc-racine[data-saison=hiver] .sc-pluie{animation-duration:9s}
+@keyframes sc-pluie{from{transform:translateY(0)}to{transform:translateY(18.75%)}}
+.sc-bouffee{animation:sc-fumee 5.4s ease-out infinite both}
+.sc-bouffee:nth-child(2){animation-delay:-1.800s}.sc-bouffee:nth-child(3){animation-delay:-3.600s}
+@keyframes sc-fumee{0%{transform:translate(0,0) scale(.35);opacity:0}15%{opacity:.95}100%{transform:translate(130%,-330%) scale(1.35);opacity:0}}
+.sc-objet{transform-box:fill-box;transform-origin:50% 100%}
+.sc-pose{animation:sc-pose .62s cubic-bezier(.3,.9,.4,1) both}
+@keyframes sc-pose{0%{transform:translateY(-46px) scale(1.12) rotate(-5deg);opacity:0}30%{opacity:1}58%{transform:translateY(0) scale(1.08,.88)}78%{transform:translateY(-4px) scale(.97,1.05)}100%{transform:none;opacity:1}}
+.sc-eclat{animation:sc-eclat .6s .3s ease-out both}
+@keyframes sc-eclat{0%{transform:scale(.2);opacity:0}25%{opacity:1}100%{transform:scale(1.25);opacity:0}}
+.sc-rail{transition:opacity .25s ease}
+.sc-cache *{animation-play-state:paused!important}
+@media (prefers-reduced-motion:reduce){.sc-racine *{animation:none!important;transition:none!important}.sc-bouffee{opacity:.8!important}.sc-bouffee:nth-child(2){transform:translate(40%,-90%)}.sc-bouffee:nth-child(3){transform:translate(85%,-190%) scale(1.2)}}

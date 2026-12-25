@@ -2,7 +2,7 @@
 import './calcul.css';
 import { DONNEES, type Donnee } from '../donnees';
 import { HYPOTHESES } from '../evenements/index';
-import { DEPART, SANTE_FIN_DE_VIE, SIMULTANEITE } from '../moteur/hypotheses';
+import { BASE_PAR_JOUR, DEPART, SIMULTANEITE, SURUSURE_USAGE } from '../moteur/hypotheses';
 
 type Cle = keyof typeof DONNEES;
 
@@ -112,16 +112,20 @@ function surprises(): { nom: string; texte: string }[] {
 
 /** Simplifications : ce que fait le jeu, puis ce que cela change. */
 function simplifications(): { titre: string; texte: string; effet: string }[] {
+  const kwh = (n: number): string => `${new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 }).format(n)}\u00a0kWh`;
+  // Usure comptée comme dans le moteur : des points de la capacité neuve, chaque année.
+  const resteBatterie = (cycles: number): string =>
+    `${entier(100 * (1 - DONNEES.usureBatterie.valeur * (1 + SURUSURE_USAGE * cycles) * DONNEES.vieBatterie.valeur))}\u00a0%`;
   return [
     { titre: 'Une journée vaut six mois', texte: 'Le jeu calcule une journée, puis la répète pendant environ 182 jours. La météo de cette journée compte pour tout le semestre.', effet: 'les bonnes et les mauvaises surprises sont plus fortes que dans la vie.' },
-    { titre: 'Quatre moments par jour', texte: `Matin, midi, soir et nuit. Le jeu ne voit pas le nuage qui passe ni la bouilloire qui s’allume. Pour en tenir compte, il ne garde que ${pourcent(SIMULTANEITE)} du soleil que la maison pourrait utiliser sur le moment. Le reste part en batterie ou se vend.`, effet: 'c’est un réglage du jeu, sans source. Chez toi, ce peut être plus ou moins.' },
+    { titre: 'Quatre moments par jour', texte: `Matin, midi, soir et nuit. Le jeu ne voit pas le nuage qui passe ni la bouilloire qui s’allume. Alors il ne compte qu’une partie du soleil que la maison pourrait utiliser sur le moment : ${pourcent(SIMULTANEITE.matin)} le matin, ${pourcent(SIMULTANEITE.midi)} à midi, ${pourcent(SIMULTANEITE.soir)} le soir. Le reste part en batterie ou se vend.`, effet: 'ces trois chiffres sont des hypothèses du jeu, sans source. Chez toi, ce peut être plus ou moins.' },
     { titre: 'Les heures creuses sont la nuit', texte: 'En vrai, une partie des heures creuses passe l’après-midi en été pour beaucoup de foyers.', effet: 'le jeu est un peu trop généreux. Il surestime ce que tu économises à midi.' },
     { titre: 'Le courant augmente chaque année', texte: `Son prix monte de ${pourcent(DONNEES.haussePrix.valeur)} par an, plus quelques hausses surprises. Personne ne connaît les prix des 20 prochaines années.`, effet: 'si les prix montent plus vite, les panneaux rapportent plus. S’ils baissent, ils rapportent moins.' },
     { titre: 'Des prix de matériel plutôt bas', texte: 'Les panneaux, l’onduleur et le pilotage sont comptés à des prix favorables. Deux panneaux coûtent le même tarif qu’un grand chantier. En vrai, une petite pose coûte sans doute plus cher par panneau.', effet: 'le jeu est trop généreux, surtout quand tu achètes peu à peu.' },
     { titre: 'Le prix de la batterie est un choix', texte: `Le jeu prend ${eurosRonds(DONNEES.coutBatterie.valeur)} par kWh. Les prix annoncés avec la pose vont de 600 à 1\u00a0200\u00a0€.`, effet: 'le jeu est plutôt généreux. Au prix fort, une batterie est bien plus dure à rembourser.' },
-    { titre: 'Une batterie qui marche bien', texte: `Elle rend ${pourcent(DONNEES.rendementBatterie.valeur)} de l’énergie reçue. Ce chiffre vient d’un fabricant, pour un seul modèle. Si elle sert tous les jours, elle garde environ ${pourcent(SANTE_FIN_DE_VIE)} de sa capacité après ${entier(DONNEES.vieBatterie.valeur)} ans.`, effet: 'le jeu est sans doute un peu généreux. Une batterie moins bonne perd plus d’énergie.' },
+    { titre: 'Une seule sorte de batterie', texte: `Elle rend ${pourcent(DONNEES.rendementBatterie.valeur)} de l’énergie reçue. Ce chiffre vient d’un fabricant, pour un seul modèle. Avec le temps, elle stocke moins. Après ${entier(DONNEES.vieBatterie.valeur)} ans, il lui reste environ ${resteBatterie(0)} de sa capacité, ou ${resteBatterie(1)} si elle se remplit chaque jour. Cet écart lié à l’usage est un choix du jeu.`, effet: 'le jeu est sans doute un peu généreux sur l’énergie rendue. Pour l’usure, il s’appuie sur des batteries plus anciennes, donc il peut être trop sévère.' },
     { titre: 'Pas d’aides, d’impôts ni de crédit', texte: 'Le jeu ignore les aides, les impôts et les intérêts d’un emprunt. Il ignore aussi l’entretien courant. Être dans le rouge ne coûte rien de plus.', effet: 'une aide rendrait l’achat plus facile. Un crédit le rendrait plus cher.' },
-    { titre: 'Pas de chauffage électrique', texte: 'La maison se chauffe surtout autrement. Seul un petit appoint est compté en hiver.', effet: 'une maison chauffée à l’électricité achète bien plus de courant en hiver, quand les panneaux produisent peu.' },
+    { titre: 'Pas de chauffage électrique', texte: `La maison se chauffe surtout autrement. Sans les machines, le chauffe-eau ni la voiture, elle consomme ${kwh(BASE_PAR_JOUR.ete)} par jour en été et ${kwh(BASE_PAR_JOUR.hiver)} en hiver : plus de lumière, de cuisine et un petit appoint. Ces deux chiffres sont des choix du jeu.`, effet: 'une maison chauffée à l’électricité achète bien plus de courant en hiver, quand les panneaux produisent peu.' },
     { titre: 'Des surprises inventées', texte: 'Canicule, hiver gris, panne : ces moments existent. Leur date et leur force sont choisies pour le jeu. Les réglages sont écrits plus bas.', effet: 'dans la vie, tu peux en avoir plus, moins, ou pas du tout.' },
     { titre: 'Tout s’arrête après 20 ans', texte: `Des panneaux peuvent durer environ ${entier(DONNEES.viePanneaux.valeur)} ans. Le jeu ne compte rien après la vingtième année.`, effet: 'le jeu est trop sévère avec les achats tardifs.' },
     { titre: 'Des chiffres lus de loin', texte: 'Les sites officiels étaient bloqués pendant la préparation du jeu. Les chiffres viennent d’extraits affichés par un moteur de recherche.', effet: 'une erreur ou un oubli reste possible, dans un sens ou dans l’autre.' },
