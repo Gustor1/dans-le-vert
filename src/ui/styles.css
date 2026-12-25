@@ -56,7 +56,8 @@ h2:focus-visible, h2:focus { outline: none; }
   color: var(--sapin); -webkit-text-stroke: 10px var(--creme); paint-order: stroke fill;
 }
 .jeu:not([data-phase='titre']) .affiche-titre { display: none; }
-.jeu[data-phase='titre'] .compteur-place { visibility: hidden; }
+.jeu:is([data-phase='titre'], [data-phase='foyer']) .compteur-place { visibility: hidden; }
+.jeu[data-phase='foyer'] .famille { display: none; }
 
 /* ---------- La planche de bois peint, coiffée de tuiles d'Alsace ---------- */
 .planche {
@@ -72,19 +73,20 @@ h2:focus-visible, h2:focus { outline: none; }
 .jeu[data-phase='titre'] .planche { min-height: 0; }
 .planche-corps { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--ecart); }
 .planche-corps > .actions { margin-top: auto; }
-.jeu:is([data-phase='journee'], [data-phase='fin']) .planche-corps { justify-content: space-evenly; }
-.jeu:is([data-phase='journee'], [data-phase='fin']) .actions { margin-top: 0; }
+.jeu[data-phase='journee'] .planche-corps { justify-content: space-evenly; }
+.jeu[data-phase='journee'] .actions { margin-top: 0; }
 .entre { animation: entrer .32s cubic-bezier(.2, .9, .3, 1); }
 @keyframes entrer { from { opacity: 0; transform: translateY(14px); pointer-events: none; } to { opacity: 1; transform: none; pointer-events: none; } }
 
 .enseigne { display: flex; align-items: center; gap: 10px; }
 .enseigne > .picto { width: 46px; height: 46px; flex: none; }
 .enseigne h2 { font: 800 24px/1.05 var(--police-titre); padding-top: 3px; }
+.enseigne h2 small { font: 400 15px/1 var(--police-texte); margin-left: 4px; white-space: nowrap; }
 .enseigne-simple { text-align: center; justify-content: center; }
 .accroche { font: 700 21px/1.2 var(--police-titre); text-align: center; text-wrap: balance; }
 .recit { font-size: 17px; text-wrap: pretty; }
 
-/* la bulle du premier tour, qui pointe vers la frise */
+/* la bulle qui présente une nouveauté, et pointe vers le ruban */
 .bulle {
   position: relative; padding: 9px 12px; background: var(--nuit); color: var(--creme);
   font-weight: 700; border-radius: 4px; text-wrap: balance;
@@ -94,45 +96,7 @@ h2:focus-visible, h2:focus { outline: none; }
   border: 9px solid transparent; border-top-color: var(--nuit); border-bottom: 0;
 }
 
-/* ---------- La frise de la journée : on pose l'appareil dans le ciel ---------- */
-.frise { display: grid; }
-.frise-rang { display: grid; grid-template-columns: 70px repeat(3, 1fr); }
-.frise[data-rangs='1'] .frise-rang { grid-template-columns: repeat(3, 1fr); }
-.frise[data-rangs='1'] :is(.frise-nom, .frise-tete > span) { display: none; }
-.frise-nom { align-self: center; font: 700 16px/1 var(--police-titre); padding-top: 3px; }
-.ciel-matin { background: var(--rose); }
-.ciel-midi { background: var(--ciel); }
-.ciel-soir { background: var(--nuit); color: var(--creme); }
-.ciel {
-  padding: 5px 4px 2px; text-align: center; text-wrap: balance; border-top: 2.5px solid var(--encre);
-}
-.ciel .picto { display: inline-block; width: 28px; height: 28px; margin-right: 4px; vertical-align: middle; }
-.ciel b { font: 800 18px/1 var(--police-titre); vertical-align: -4px; }
-.ciel small { display: block; margin-top: 2px; font-size: 13px; line-height: 1.1; }
-:is(.ciel, .case).ciel-matin { border-left: 2.5px solid var(--encre); }
-:is(.ciel, .case).ciel-soir { border-right: 2.5px solid var(--encre); }
-.ciel.ciel-matin { border-top-left-radius: 8px; }
-.ciel.ciel-soir { border-top-right-radius: 8px; }
-.frise-rang:last-child .case { border-bottom: 2.5px solid var(--encre); }
-.frise-rang:last-child .ciel-matin { border-bottom-left-radius: 8px; }
-.frise-rang:last-child .ciel-soir { border-bottom-right-radius: 8px; }
-
-.case { position: relative; display: grid; place-items: center; min-height: 52px; }
-.frise[data-rangs='1'] .case { min-height: 84px; }
-.case input, .volet input, .offre input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: inherit; }
-.jeton {
-  display: grid; place-items: center; width: 46px; height: 46px; padding: 7px; border-radius: 50%;
-  border: 2.5px dashed currentColor; transform: scale(.62); pointer-events: none;
-}
-.jeton .picto { visibility: hidden; }
-.frise[data-rangs='1'] .jeton { width: 72px; height: 72px; padding: 12px; }
-.case input:checked + .jeton { background: var(--soleil); border: 2.5px solid var(--encre); transform: none; animation: poser .28s cubic-bezier(.3, 1.6, .5, 1); }
-.case input:checked + .jeton .picto { visibility: visible; }
-.case input:disabled + .jeton { transform: none; border-color: transparent; font: 800 15px/1 var(--police-titre); padding: 0; }
-.case input:focus-visible + .jeton { outline: 3px solid var(--nuit); outline-offset: 2px; }
-.ciel-soir input:focus-visible + .jeton { outline-color: var(--creme); }
-@keyframes poser { from { transform: translateY(-12px) scale(.8); } }
-
+.volet input, .offre input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: inherit; }
 .auto { display: flex; align-items: center; gap: 10px; font-weight: 700; }
 .auto .picto { width: 44px; height: 44px; flex: none; }
 
@@ -212,6 +176,24 @@ h2:focus-visible, h2:focus { outline: none; }
 .detail summary { min-height: 44px; display: grid; place-items: center; cursor: pointer; list-style: none; text-decoration: underline; text-underline-offset: 4px; }
 .detail summary::-webkit-details-marker { display: none; }
 
+.facture { padding: 6px 2px 2px; font-size: 14px; line-height: 1.35; }
+.facture b { white-space: nowrap; }
+.jeu[data-phase='soir'] .plaque { flex: 1 1 0; }
+.jeu[data-phase='soir'] .plaque-seconde { padding-inline: 14px; font-size: 15px; }
+
+/* ---------- Le choix de la famille ---------- */
+.foyers { display: grid; border-block: 2.5px solid var(--encre); margin-inline: calc(-1 * var(--bord)); }
+.foyer { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 104px; padding: 10px var(--bord) 8px; border: 0; background: none; text-align: left; }
+.foyer + .foyer { border-top: 2px dotted var(--encre); }
+.foyer:active { background: var(--soleil); }
+.foyer:focus-visible { outline-offset: -4px; }
+.foyer-portrait { flex: none; width: 128px; height: 62px; display: grid; place-items: center; }
+.foyer-texte { flex: 1; min-width: 0; font-size: 15px; line-height: 1.2; }
+.foyer-texte b { display: block; font: 800 19px/1.1 var(--police-titre); }
+.foyer-texte em { display: inline-block; margin: 1px 0 2px; padding: 3px 7px 1px; font: 700 13px/1 var(--police-titre); color: var(--creme); background: var(--sapin); border-radius: 4px; }
+.foyer-texte > span { display: block; }
+.foyer-texte small { display: block; margin-top: 2px; font-size: 14px; color: var(--tuile-texte); }
+
 /* ---------- Achats et événements ---------- */
 .offres { display: grid; border-block: 2.5px solid var(--encre); }
 .offre { position: relative; display: block; }
@@ -244,18 +226,31 @@ h2:focus-visible, h2:focus { outline: none; }
   .accroche { font-size: 19px; }
   .recit { font-size: 16px; }
   .bulle { padding: 6px 10px; font-size: 15px; }
-  .case { min-height: 46px; }
-  .jeton { width: 42px; height: 42px; padding: 6px; }
-  .frise[data-rangs='1'] .case { min-height: 72px; }
-  .frise[data-rangs='1'] .jeton { width: 62px; height: 62px; padding: 10px; }
   .volet-corps { min-height: 46px; font-size: 14px; padding: 2px 6px 7px; }
   .volet-corps .picto { width: 26px; height: 26px; }
   .plaque { min-height: 50px; font-size: 19px; }
   .plaque-seconde { font-size: 16px; }
   .gain-somme { font-size: 33px; }
   .energies .picto { width: 32px; height: 32px; }
+  /* le détail ouvert prend la place du résumé, pour laisser la famille visible */
+  .planche-corps:has(.detail[open]) > :is(.origine, .phrase) { display: none; }
   .energies b { font-size: 19px; }
   .phrase { font-size: 16px; padding: 7px 10px; }
+}
+/* Safari sur un petit iPhone, barres affichées : tout se resserre, et le milieu peut défiler sous les boutons */
+@media (max-height: 640px) and (min-height: 521px) {
+  :root { --ecart: 5px; }
+  .planche { padding-top: 20px; }
+  .enseigne h2 { font-size: 18px; }
+  .enseigne p { line-height: 1.15; }
+  .enseigne > .picto { width: 32px; height: 32px; }
+  .compteur-place { --compteur-largeur: 160px; }
+  .volet-corps { min-height: 44px; padding-bottom: 6px; }
+  .planche-corps { max-height: calc(100dvh - 160px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
+  .planche-corps > * { flex-shrink: 0; }
+  .planche-corps > .actions { position: sticky; bottom: 0; z-index: 3; background: var(--papier); box-shadow: 0 -5px var(--papier); }
+  .plaque { min-height: 46px; padding-block: 4px 2px; font-size: 17px; }
+  .plaque-seconde { font-size: 15px; }
 }
 /* téléphone couché : on accepte de défiler plutôt que d'écraser la scène */
 @media (max-height: 520px) {

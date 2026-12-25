@@ -1,12 +1,12 @@
 // Outils communs : dérouler une partie avec une politique, assainir un choix.
 import { accepter, choixParDefaut, jouer, nouvellePartie, offres, NB_TOURS } from '../moteur/index';
-import type { Achat, Appareil, Bilan, Choix, Creneau, Etat, ModeBatterie } from '../moteur/index';
+import type { Achat, Appareil, Bilan, Choix, Etat, FoyerId, Heure, ModeBatterie } from '../moteur/index';
 
 export type Politique = (etat: Etat) => Choix;
 export interface Partie { etat: Etat; comptes: number[]; choix: Choix[]; historique: Bilan[] }
 
 export const APPAREILS: Appareil[] = ['machine', 'ballon', 'voiture'];
-export const CRENEAUX: Creneau[] = ['matin', 'midi', 'soir'];
+export const HEURES: readonly Heure[] = Array.from({ length: 48 }, (_, i) => i / 2);
 export const MODES: ModeBatterie[] = ['garder', 'vendre'];
 
 /** Générateur pseudo-aléatoire (mulberry32), indépendant de celui du moteur. */
@@ -30,10 +30,6 @@ export function optionParDefaut(etat: Etat): string | null {
   if (!etat.evenement) return null;
   if (etat.evenement.options.some((o) => o.id === 'panne-reparer')) return 'panne-reparer';
   return [...etat.evenement.options].sort((a, b) => a.cout - b.cout)[0]?.id ?? null;
-}
-
-export function reglage(etat: Etat, machine: Creneau, ballon: Creneau, voiture: Creneau, batterie: ModeBatterie): Choix {
-  return { appareils: { machine, ballon, voiture }, batterie, achat: null, evenement: optionParDefaut(etat) };
 }
 
 /** Rend un choix jouable dans cet état : achat impossible retiré, événement absent ou différent corrigé. */
@@ -61,8 +57,8 @@ export function derouler(depart: Etat, politique: Politique): Partie {
   return { etat, comptes, choix, historique };
 }
 
-export function jouerPartie(graine: number, politique: Politique): Partie {
-  return derouler(nouvellePartie(graine), politique);
+export function jouerPartie(graine: number, politique: Politique, foyer: FoyerId = 'martin'): Partie {
+  return derouler(nouvellePartie(graine, foyer), politique);
 }
 
 export { choixParDefaut };

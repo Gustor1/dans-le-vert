@@ -1,24 +1,53 @@
 // Les stratégies comparées par `npm run simuler`. Chaque fabrique reçoit la graine et rend une politique neuve.
 import type { Achat, Choix, Etat } from '../moteur/index';
-import { saisonDuTour } from '../moteur/index';
-import { APPAREILS, CRENEAUX, MODES, choixParDefaut, hasard, peutAcheter, reglage } from './partie';
+import {
+  FOYERS, JOURS, SOLEIL, appareilDuFoyer, confort, dansPlages, empechement, productionDuJour, saisonDuTour,
+} from '../moteur/index';
+import { APPAREILS, HEURES, MODES, choixParDefaut, hasard, optionParDefaut, peutAcheter } from './partie';
 import type { Politique } from './partie';
 
 export interface Strategie { id: string; nom: string; evidente: boolean; creer: (graine: number) => Politique }
 
+const SOLEIL_PREVU = { soleil: 1.15, nuages: 1, gris: 0.7 } as const;
+/** Ce que vaut un point de moral pour quelqu'un qui tient à sa famille, en € sur la saison. */
+const EGARD = 2;
+
 /**
- * Regarde la saison et la prévision, sans calcul : ce que ferait un joueur qui a compris le jeu.
+ * Ce que ferait un joueur qui a compris le jeu : il regarde le soleil prévu, ses heures creuses et sa famille,
+ * appareil après appareil, à l'heure pleine, sans rejouer la journée ni compter la batterie.
  * Toutes les stratégies qui achètent l'utilisent, sauf le hasard : seule la façon d'acheter les distingue.
  * « Ne rien acheter » garde les réglages par défaut du jeu.
  */
 export function reglageAttentif(etat: Etat): Choix {
-  const saison = saisonDuTour(etat.tour) === 'ete' ? 1 : 0.5;
-  const temps = { soleil: 1.2, nuages: 1, gris: 0.65 }[etat.prevision.meteo];
-  // Ce que le soleil de midi peut faire tourner, en gros, avant les heures creuses.
-  const soleil = etat.puissance * saison * temps;
-  const midiSi = (seuil: number) => (soleil >= seuil ? 'midi' : 'soir');
-  // La machine jamais la nuit : elle réveille la famille. La voiture à midi seulement si le moral suit.
-  return reglage(etat, 'midi', midiSi(1.2), etat.moral >= 55 ? midiSi(3) : 'soir', 'garder');
+  const saison = saisonDuTour(etat.tour);
+  const f = FOYERS[etat.foyer];
+  const defaut = choixParDefaut(etat);
+  const appareils = { ...defaut.appareils };
+  const total = productionDuJour(saison, etat.puissance, SOLEIL_PREVU[etat.prevision.meteo]);
+  const profil = f.profil[saison];
+  const somme = profil.reduce((a, b) => a + b, 0);
+  const libre = SOLEIL[saison].map((part, i) => Math.max(0, part * total - (f.base[saison] * profil[i >> 1]!) / somme / 2));
+  for (const a of ['voiture', 'ballon', 'machine'] as const) {
+    if (a === 'voiture' && !etat.voiture) continue;
+    const { kwh, duree } = appareilDuFoyer(f, a, saison);
+    const n = Math.round(duree * 2), part = kwh / n;
+    let mieux = Infinity;
+    for (let h = 0; h < 24; h++) {
+      if (empechement(etat, a, saison, h)) continue;
+      let euros = 0;
+      for (let k = 0; k < n; k++) {
+        const i = (h * 2 + k) % 48;
+        euros += (part - 0.8 * Math.min(part, libre[i]!)) * (dansPlages(i / 2, f.heuresCreuses[saison]) ? etat.prixCreux : etat.prixPlein);
+      }
+      const prix = euros * JOURS[saison] - EGARD * confort(etat.foyer, a, saison, h);
+      if (prix < mieux - 1e-9) { mieux = prix; appareils[a] = h; }
+    }
+    for (let k = 0; k < n; k++) {
+      const i = (appareils[a] * 2 + k) % 48;
+      libre[i] = Math.max(0, libre[i]! - part);
+    }
+  }
+  return { ...defaut, appareils, batterie: 'garder', evenement: optionParDefaut(etat) };
 }
 
 export function acheterSiPossible(etat: Etat, ...ordre: Achat[]): Achat | null {
@@ -40,7 +69,7 @@ export function politiqueAuHasard(graine: number): Politique {
   const parmi = <T>(l: readonly T[]): T => l[Math.floor(alea() * l.length)] as T;
   return (e) => {
     const c = choixParDefaut(e);
-    for (const a of APPAREILS) c.appareils = { ...c.appareils, [a]: parmi(CRENEAUX) };
+    for (const a of APPAREILS) c.appareils = { ...c.appareils, [a]: parmi(HEURES) };
     const achats: (Achat | null)[] = [null, 'panneau', 'batterie', 'pilotage'];
     const achat = parmi(achats);
     return {

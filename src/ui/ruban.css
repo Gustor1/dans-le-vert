@@ -1,0 +1,84 @@
+/* Le ruban de la journée : le ciel peint en haut, une rangée par appareil dessous. */
+.ruban { --ruban-gris: #C2C9C3; --creux: #C9DDB0; }
+.ruban-cadre { position: relative; border: 2.500px solid var(--encre); border-radius: 8px; background: var(--creme); }
+.ruban-tete { position: relative; z-index: 1; }
+.pancartes { position: relative; height: 18px; }
+.pancarte {
+  position: absolute; z-index: 1; top: 0; width: 97px; height: 18px; padding-top: 4px; transform: translateX(-50%); text-align: center; white-space: nowrap;
+  font: 700 13px/1 var(--police-titre); color: var(--creme); background: var(--sapin); border-radius: 4px;
+}
+.ruban-ciel { position: relative; height: 42px; border-bottom: 2px solid var(--encre); border-radius: 5px 5px 0 0; overflow: hidden; }
+.ruban-astre { position: absolute; width: 21px; height: 21px; margin-left: -10.500px; }
+.ruban-astre .picto { stroke-width: 3; }
+.ruban-ciel svg { display: block; width: 100%; height: 100%; }
+.graduations { position: relative; height: 16px; font: 700 13px/1 var(--police-texte); }
+.graduations span { position: absolute; top: 2px; transform: translateX(-50%); }
+.graduations span:first-child { transform: translateX(3px); }
+.graduations span:last-child { transform: translateX(calc(-100% - 3px)); }
+
+/* les heures creuses descendent sur toutes les rangées */
+.colonnes { position: absolute; inset: 70px 0 0; border-radius: 0 0 6px 6px; overflow: hidden; }
+.colonnes i { position: absolute; top: 0; bottom: 0; background: var(--creux); }
+
+.rang { position: relative; padding: 2px 0 5px; border-top: 1.500px solid var(--encre); cursor: grab; touch-action: pan-y; min-height: 48px; }
+.rang.glisse { cursor: grabbing; }
+.rang > * { pointer-events: none; }
+.rang-tete { position: relative; display: flex; justify-content: space-between; align-items: baseline; padding: 2px 6px 1px; font: 700 15px/1 var(--police-titre); }
+.rang-heures { font-weight: 800; font-variant-numeric: tabular-nums; }
+.rang-piste { position: relative; height: 28px; }
+.rang input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; }
+
+.zone { position: absolute; top: 0; bottom: 0; overflow: hidden; display: flex; align-items: center; justify-content: center; gap: 3px; font: 700 13px/1 var(--police-texte); white-space: nowrap; }
+.zone-dodo { background: var(--nuit); }
+.zone-dit { color: var(--creme); }
+.zone-dit .picto { width: 16px; height: 16px; flex: none; }
+.zone-absente { background: repeating-linear-gradient(-45deg, var(--veine) 0 6px, #C9B68C 6px 9px); }
+
+.bloc {
+  position: absolute; top: 0; bottom: 0; display: grid; place-items: center; background: var(--soleil);
+  border: 2.500px solid var(--encre); border-radius: 7px; box-shadow: 0 2px 0 var(--encre);
+}
+.bloc[hidden] { display: none; }
+.bloc .picto { width: 22px; height: 22px; }
+.coupe-droite { border-right-width: 0; border-radius: 7px 0 0 7px; }
+.coupe-gauche { border-left-width: 0; border-radius: 0 7px 7px 0; }
+.glisse .bloc { background: #FFC94F; }
+.rang input:focus-visible { opacity: 0; }
+.rang:has(input:focus-visible) { outline: 3px solid var(--nuit); outline-offset: -1px; z-index: 2; }
+
+/* chauffe-eau : les douches au-dessus, la chauffe dessous */
+.rang[data-app='ballon'] .rang-piste { height: 44px; }
+.rang[data-app='ballon'] .bloc { top: 18px; }
+.rang[data-app='ballon'] .bloc .picto { width: 19px; height: 19px; }
+.eau { position: absolute; top: -1px; width: 19px; height: 19px; margin-left: -9.500px; }
+.eau svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.trait-eau { position: absolute; top: 17px; bottom: 0; width: 2px; margin-left: -1px; background: var(--encre); }
+
+/* une seule rangée au premier tour : on lui donne de la place */
+.ruban[data-rangs='1'] .rang-piste { height: 42px; }
+.ruban[data-rangs='1'] .bloc .picto { width: 24px; height: 24px; }
+.ruban[data-rangs='1'] .rang-tete { padding-block: 5px 4px; font-size: 17px; }
+
+.ruban-aide { position: relative; min-height: 20px; padding-top: 5px; text-align: center; font-size: 15px; line-height: 1; }
+.ruban-aide .picto { display: inline-block; width: 19px; height: 19px; margin: -4px 6px -4px 0; vertical-align: baseline; }
+.ruban-aide b[data-tarif='creuses'] { color: var(--sapin); }
+.ruban-aide b[data-tarif='pleines'] { color: var(--tuile-texte); }
+.ruban-aide.non { font-weight: 700; color: var(--tuile-texte); }
+
+@media (max-height: 740px) {
+  .ruban-ciel { height: 34px; }
+  .colonnes { inset-block-start: 62px; }
+  .rang { padding: 1px 0 4px; min-height: 44px; }
+  .rang-piste { height: 25px; }
+  .rang[data-app='ballon'] .rang-piste { height: 42px; }
+  .ruban[data-rangs='1'] .rang-piste { height: 38px; }
+  .ruban-aide { padding-top: 4px; min-height: 18px; font-size: 14px; }
+}
+@media (max-height: 640px) {
+  .ruban-ciel { height: 26px; }
+  .colonnes { inset-block-start: 54px; }
+  .rang { padding-block: 0 2px; }
+  .rang-piste { height: 23px; }
+  .rang[data-app='ballon'] .rang-piste { height: 38px; }
+  .bloc .picto { width: 18px; height: 18px; }
+}

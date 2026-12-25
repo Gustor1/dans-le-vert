@@ -1,15 +1,20 @@
 // Les 2 décisions qui ont le plus compté : on rejoue la partie en n'en changeant qu'une.
-import { anneeDuTour, jouer, nouvellePartie, saisonDuTour } from '../moteur/index';
-import type { Achat, Appareil, Bilan, Choix, Creneau, ModeBatterie, Saison } from '../moteur/index';
-import { APPAREILS, CRENEAUX, MODES, assainir } from './partie';
+import {
+  CONFORT_EVENEMENT, anneeDuTour, bruit, choixParDefaut, confort, direHeure, douchesDuJour, jouer, nouvellePartie, saisonDuTour,
+} from '../moteur/index';
+import type { Achat, Appareil, Bilan, Choix, Etat, FoyerId, Heure, ModeBatterie, Saison } from '../moteur/index';
+import { apercu, heuresUtiles, type Apercu } from './apercu';
+import { APPAREILS, MODES, assainir } from './partie';
 
 /** impact : € gagnés (positif) ou perdus (négatif) à cause de cette décision, sur le résultat final. */
 export interface DecisionCle { tour: number; titre: string; texte: string; impact: number }
-interface Candidate extends DecisionCle { sujet: string }
+type Genre = 'achat' | 'reglage' | 'evenement';
+interface Candidate extends DecisionCle { sujet: string; genre: Genre }
+/** En dessous, la seconde décision ne vaut pas le détour : on prend la plus forte, même si elle ressemble à la première. */
+const IMPACT_PARLANT = 60;
 
 const euros = (n: number): string => `${String(Math.abs(Math.round(n))).replace(/\B(?=(\d{3})+$)/g, '\u00a0')}\u00a0€`;
 const SAISON: Record<Saison, string> = { ete: "l'été", hiver: "l'hiver" };
-const QUAND: Record<Creneau, string> = { matin: 'le matin', midi: 'à midi', soir: 'la nuit' };
 const APPAREIL: Record<Appareil, string> = { machine: 'ta machine', ballon: 'ton chauffe-eau', voiture: 'ta voiture' };
 const VERBE: Record<Appareil, string> = { machine: 'Lancer', ballon: 'Lancer', voiture: 'Recharger' };
 const MODE: Record<ModeBatterie, string> = {
@@ -21,26 +26,20 @@ const NOM: Record<Achat, { titre: string; ton: string; plus: string }> = {
   batterie: { titre: 'Ta batterie', ton: 'Cette batterie', plus: 'Avec 2 kWh de batterie de plus' },
   pilotage: { titre: 'Le pilotage', ton: 'Ce pilotage', plus: 'Avec le pilotage automatique' },
 };
-const que = (suite: string): string => (/^[aàeéiou]/.test(suite) ? `qu'${suite}` : `que ${suite}`);
 const pluriel = (a: Achat): boolean => a === 'panneau';
+const liste = (noms: string[]): string => (noms.length < 2 ? noms.join('') : `${noms.slice(0, -1).join(', ')} et ${noms.at(-1)}`);
 
-/**
- * Compte final si la partie avait été jouée avec ces choix, ou null si un des achats voulus devient impossible.
- * `horsRemplacement` : sans compter le remplacement d'une vieille batterie. Un achat en change la date ou
- * l'arrivée, mais c'est une autre décision du joueur, jugée à part.
- */
-function rejouer(graine: number, choix: Choix[], horsRemplacement = false): number | null {
-  let etat = nouvellePartie(graine);
-  let remplacement = 0;
-  for (const voulu of choix) {
-    const c = assainir(etat, voulu);
-    if (c.achat !== voulu.achat) return null;
-    if (horsRemplacement && c.evenement === 'batterie-remplacer') {
-      remplacement += etat.evenement?.options.find((o) => o.id === c.evenement)?.cout ?? 0;
-    }
-    etat = jouer(etat, c, { phrase: false }).etat;
+/** Ce que cette heure coûte aux gens, ou null : « Lili dort mal », « Nora a l'eau tiède ». */
+export function prixHumain(foyer: FoyerId, a: Appareil, saison: Saison, h: Heure): string | null {
+  if (a === 'machine') {
+    const reveilles = [...new Set(bruit(foyer, h).map((b) => b.qui))];
+    return reveilles.length ? `le bruit réveille ${liste(reveilles)}` : null;
   }
-  return etat.compte + remplacement;
+  if (a !== 'ballon') return null;
+  const douches = douchesDuJour(foyer, saison, h);
+  const pire = douches.some((d) => d.eau === 'froide') ? 'froide' : 'tiede';
+  const qui = [...new Set(douches.filter((d) => d.eau === pire).map((d) => d.qui))];
+  return qui.length ? `l'eau est ${pire === 'froide' ? 'froide' : 'tiède'} pour ${liste(qui)}` : null;
 }
 
 const avec = (choix: Choix[], tour: number, change: Partial<Choix>): Choix[] =>
@@ -52,10 +51,37 @@ function plusFrequent<T>(liste: T[]): T | undefined {
   return [...compte].sort((a, b) => b[1] - a[1])[0]?.[0];
 }
 
-export function decisionsCles(historique: Bilan[], graine: number): DecisionCle[] {
+export function decisionsCles(historique: Bilan[], graine: number, foyer: FoyerId = 'martin'): DecisionCle[] {
   const choix = historique.map((b) => b.choix);
-  const reel = rejouer(graine, choix) ?? historique.at(-1)?.compteApres ?? 0;
-  const reelAchats = rejouer(graine, choix, true) ?? reel;
+  /** L'état avant chaque tour : une partie changée au tour t se rejoue à partir de là. */
+  const etats: Etat[] = [nouvellePartie(graine, foyer)];
+  for (const c of choix) etats.push(jouer(etats.at(-1)!, assainir(etats.at(-1)!, c), { phrase: false }).etat);
+
+  /**
+   * Compte final si la partie avait été jouée avec ces choix, ou null si un des achats voulus devient impossible.
+   * `horsRemplacement` : sans compter le remplacement d'une vieille batterie. Un achat en change la date ou
+   * l'arrivée, mais c'est une autre décision du joueur, jugée à part.
+   */
+  const rejouer = (voulus: Choix[], horsRemplacement = false): number | null => {
+    let debut = voulus.findIndex((c, i) => c !== choix[i]);
+    if (debut < 0) debut = voulus.length;
+    let etat = etats[debut]!;
+    let remplacement = 0;
+    const compter = (e: Etat, c: Choix): void => {
+      if (c.evenement === 'batterie-remplacer') remplacement += e.evenement?.options.find((o) => o.id === c.evenement)?.cout ?? 0;
+    };
+    if (horsRemplacement) for (let i = 0; i < debut; i++) compter(etats[i]!, choix[i]!);
+    for (const voulu of voulus.slice(debut)) {
+      const c = assainir(etat, voulu);
+      if (c.achat !== voulu.achat) return null;
+      if (horsRemplacement) compter(etat, c);
+      etat = jouer(etat, c, { phrase: false }).etat;
+    }
+    return etat.compte + remplacement;
+  };
+
+  const reel = etats.at(-1)!.compte;
+  const reelAchats = rejouer(choix, true)!;
   const candidates: Candidate[] = [];
   /** Achats bien évités : seulement s'il n'y a rien de plus parlant. */
   const reserve: Candidate[] = [];
@@ -65,16 +91,12 @@ export function decisionsCles(historique: Bilan[], graine: number): DecisionCle[
   choix.forEach((c, tour) => {
     if (!c.achat) return;
     const nom = NOM[c.achat];
-    // Le bilan note les créneaux du pilotage : sans lui, le joueur garde ses habitudes d'avant l'achat.
-    const sansPilotage = (x: Choix, i: number): Choix => (i < tour ? x : {
-      ...x, appareils: choix[i - 2 * Math.floor((i - tour) / 2) - 2]?.appareils ?? { machine: 'soir', ballon: 'soir', voiture: 'soir' },
-    });
-    const sans = rejouer(graine, avec(c.achat === 'pilotage' ? choix.map(sansPilotage) : choix, tour, { achat: null }), true);
+    const sans = rejouer(avec(choix, tour, { achat: null }), true);
     if (sans === null) return;
     const impact = reelAchats - sans;
     const s = pluriel(c.achat);
     candidates.push({
-      sujet: c.achat, tour, impact, titre: `${nom.titre}, ${quand(tour)}`,
+      sujet: c.achat, genre: 'achat', tour, impact, titre: `${nom.titre}, ${quand(tour)}`,
       texte: impact >= 0
         ? `${nom.ton} ${s ? 'ont' : 'a'} remboursé ${s ? 'leur' : 'son'} prix et t'${s ? 'ont' : 'a'} rapporté ${euros(impact)} de plus.`
         : `${nom.ton} ne ${s ? 'se sont pas remboursés' : "s'est pas remboursé"}${c.achat === 'batterie' ? 'e' : ''} : sans, tu finirais ${euros(impact)} plus haut.`,
@@ -83,11 +105,11 @@ export function decisionsCles(historique: Bilan[], graine: number): DecisionCle[
     if (libre < 0 || impact < 0) return;
     for (let t = libre; t < tour; t++) {
       if (choix[t]!.achat) continue;
-      const tot = rejouer(graine, avec(avec(choix, tour, { achat: null }), t, { achat: c.achat }), true);
+      const tot = rejouer(avec(avec(choix, tour, { achat: null }), t, { achat: c.achat }), true);
       if (tot === null) continue; // pas encore assez de marge avec la banque
       if (tot > reelAchats) {
         candidates.push({
-          sujet: c.achat, tour, impact: reelAchats - tot, titre: `${nom.titre}, ${quand(tour)}`,
+          sujet: c.achat, genre: 'achat', tour, impact: reelAchats - tot, titre: `${nom.titre}, ${quand(tour)}`,
           texte: `Bon achat, mais tardif : dès l'année ${anneeDuTour(t)}, tu finirais ${euros(tot - reelAchats)} plus haut.`,
         });
       }
@@ -100,16 +122,16 @@ export function decisionsCles(historique: Bilan[], graine: number): DecisionCle[
     if (achat === 'pilotage' && choix.some((c) => c.achat === 'pilotage')) continue;
     for (let t = 0; t < choix.length; t++) {
       if (choix[t]!.achat) continue;
-      const fin = rejouer(graine, avec(choix, t, { achat }), true);
+      const fin = rejouer(avec(choix, t, { achat }), true);
       if (fin === null) continue;
       if (fin > reelAchats) {
         candidates.push({
-          sujet: achat, tour: t, impact: reelAchats - fin, titre: "L'achat qui a manqué",
+          sujet: achat, genre: 'achat', tour: t, impact: reelAchats - fin, titre: "L'achat qui a manqué",
           texte: `${NOM[achat].plus} dès l'année ${anneeDuTour(t)}, tu finirais ${euros(fin - reelAchats)} plus haut.`,
         });
       } else {
         reserve.push({
-          sujet: achat, tour: t, impact: reelAchats - fin, titre: "L'achat bien évité",
+          sujet: achat, genre: 'achat', tour: t, impact: reelAchats - fin, titre: "L'achat bien évité",
           texte: `${NOM[achat].plus} dès l'année ${anneeDuTour(t)}, tu finirais ${euros(reelAchats - fin)} plus bas.`,
         });
       }
@@ -117,81 +139,103 @@ export function decisionsCles(historique: Bilan[], graine: number): DecisionCle[
     }
   }
 
-  // 3. L'habitude de chaque saison : appareils et batterie.
+  // 3. L'habitude de chaque saison : heures des appareils et batterie. Avec le pilotage, le joueur ne choisit plus les heures.
+  const pilote = etats.findIndex((e) => e.pilotage);
+  const libres = choix.map((_, i) => i).filter((i) => pilote < 0 || i < pilote - 1);
+  const vues = new Map<number, Apercu>();
+  const vue = (i: number): Apercu => {
+    let v = vues.get(i);
+    if (!v) vues.set(i, v = apercu(etats[i]!, choix[i]!.achat, choix[i]!.evenement, { [historique[i]!.meteo]: 1 }));
+    return v;
+  };
+  const depart = choixParDefaut(etats[0]!).appareils;
   for (const saison of ['ete', 'hiver'] as const) {
-    const tours = choix.map((_, i) => i).filter((i) => saisonDuTour(i) === saison);
-
-    const habitude = <T extends string>(
-      sujet: string, lire: (c: Choix) => T, ecrire: (c: Choix, x: T) => Choix,
-      valeurs: readonly T[], defaut: T, actifs: number[],
-      textes: (actuel: T, autre: T, ecart: number, bien: boolean) => { titre: string; texte: string },
-    ) => {
-      const actuel = plusFrequent(actifs.map((i) => lire(choix[i]!)));
-      if (actuel === undefined) return;
-      const tour = actifs.find((i) => lire(choix[i]!) === actuel)!;
-      const ajouter = (autre: T, garder: (impact: number) => boolean) => {
-        const change = choix.map((c, i) => (saisonDuTour(i) === saison && lire(c) === actuel ? ecrire(c, autre) : c));
-        const fin = rejouer(graine, change);
-        if (fin === null || !garder(reel - fin)) return;
-        candidates.push({ sujet, tour, impact: reel - fin, ...textes(actuel, autre, Math.abs(reel - fin), reel >= fin) });
-      };
-      for (const x of valeurs) if (x !== actuel) ajouter(x, (i) => i < 0);
-      // Bon réglage : on le compare au réglage de départ. Ne pas y toucher n'est pas une décision.
-      if (actuel !== defaut) ajouter(defaut, (i) => i >= 0);
-    };
-
     for (const a of APPAREILS) {
-      const actifs = a === 'voiture' ? tours.filter((i) => anneeDuTour(i) >= 6) : tours;
-      habitude<Creneau>(a, (c) => c.appareils[a], (c, x) => ({ ...c, appareils: { ...c.appareils, [a]: x } }), CRENEAUX, 'soir', actifs,
-        (actuel, autre, ecart, bien) => ({
-          titre: `${APPAREIL[a][0]!.toUpperCase()}${APPAREIL[a].slice(1)}, ${SAISON[saison]}`,
-          texte: bien
-            ? `${VERBE[a]} ${APPAREIL[a]} ${QUAND[actuel]} plutôt ${que(QUAND[autre])} t'a rapporté ${euros(ecart)}.`
-            : `${VERBE[a]} ${APPAREIL[a]} ${QUAND[autre]} plutôt ${que(QUAND[actuel])} t'aurait rapporté ${euros(ecart)} de plus.`,
-        }));
+      let tours = libres.filter((i) => saisonDuTour(i) === saison && (a !== 'voiture' || etats[i]!.voiture));
+      const actuel = plusFrequent(tours.map((i) => choix[i]!.appareils[a]));
+      if (actuel === undefined) continue;
+      // Une vraie habitude, ou des heures dispersées ?
+      const memes = tours.filter((i) => choix[i]!.appareils[a] === actuel);
+      const fixe = memes.length >= tours.length / 2;
+      if (fixe) tours = memes;
+      const tour = memes[0]!;
+      const poser = (h: Heure): Choix[] => choix.map((c, i) => (tours.includes(i) ? { ...c, appareils: { ...c.appareils, [a]: h } } : c));
+      const estime = (h: Heure): number => tours.reduce((s, i) => s + vue(i).gain({ ...choix[i]!.appareils, [a]: h }, choix[i]!.batterie), 0);
+      const titre = `${APPAREIL[a][0]!.toUpperCase()}${APPAREIL[a].slice(1)}, ${SAISON[saison]}`;
+      const action = `${VERBE[a]} ${APPAREIL[a]}`;
+      const mais = (h: Heure): string => { const p = prixHumain(foyer, a, saison, h); return p ? ` Mais ${p}.` : ''; };
+
+      const autre = heuresUtiles(foyer, a, saison).map((h) => ({ h, e: estime(h) })).reduce((x, y) => (y.e > x.e ? y : x)).h;
+      const mieux = autre === actuel && fixe ? null : rejouer(poser(autre));
+      if (mieux !== null && mieux > reel) {
+        candidates.push({
+          sujet: a, genre: 'reglage', tour, impact: reel - mieux, titre,
+          texte: (fixe
+            ? `${action} à ${direHeure(autre)} plutôt qu'à ${direHeure(actuel)} t'aurait rapporté ${euros(mieux - reel)} de plus.`
+            : `${action} toujours à ${direHeure(autre)} t'aurait rapporté ${euros(mieux - reel)} de plus.`)
+            + (confort(foyer, a, saison, autre) < confort(foyer, a, saison, actuel) || !fixe ? mais(autre) : ''),
+        });
+      }
+      // Bonne habitude : on la compare aux heures d'avant le jeu. Ne pas y toucher n'est pas une décision.
+      if (!fixe || actuel === depart[a]) continue;
+      const avant = rejouer(poser(depart[a]));
+      if (avant !== null && avant < reel) {
+        candidates.push({
+          sujet: a, genre: 'reglage', tour, impact: reel - avant, titre,
+          texte: `${action} à ${direHeure(actuel)} plutôt qu'à ${direHeure(depart[a])} t'a rapporté ${euros(reel - avant)}.${mais(actuel)}`,
+        });
+      }
     }
-    habitude<ModeBatterie>('mode-batterie', (c) => c.batterie, (c, x) => ({ ...c, batterie: x }), MODES, 'garder', tours,
-      (actuel, autre, ecart, bien) => ({
-        titre: `Ta batterie, ${SAISON[saison]}`,
-        texte: bien
-          ? `${MODE[actuel][0]!.toUpperCase()}${MODE[actuel].slice(1)} t'a rapporté ${euros(ecart)}, par rapport à ${MODE[autre]}.`
-          : `${MODE[autre][0]!.toUpperCase()}${MODE[autre].slice(1)} t'aurait rapporté ${euros(ecart)} de plus.`,
-      }));
+
+    const tours = choix.map((_, i) => i).filter((i) => saisonDuTour(i) === saison);
+    const mode = plusFrequent(tours.map((i) => choix[i]!.batterie));
+    const autre = MODES.find((m) => m !== mode)!;
+    if (mode === undefined) continue;
+    const fin = rejouer(choix.map((c, i) => (tours.includes(i) && c.batterie === mode ? { ...c, batterie: autre } : c)));
+    // Stocker est le réglage de départ : le garder n'est pas une décision, sauf si c'était une erreur.
+    if (fin === null || (mode === 'garder' && fin <= reel)) continue;
+    const maj = (t: string): string => `${t[0]!.toUpperCase()}${t.slice(1)}`;
+    candidates.push({
+      sujet: 'mode-batterie', genre: 'reglage', tour: tours.find((i) => choix[i]!.batterie === mode)!, impact: reel - fin, titre: `Ta batterie, ${SAISON[saison]}`,
+      texte: reel >= fin
+        ? `${maj(MODE[mode])} t'a rapporté ${euros(reel - fin)}, par rapport à ${MODE[autre]}.`
+        : `${maj(MODE[autre])} t'aurait rapporté ${euros(fin - reel)} de plus.`,
+    });
   }
 
   // 4. Les réponses aux événements.
-  let etat = nouvellePartie(graine);
   for (const [tour, c] of choix.entries()) {
-    const ev = etat.evenement;
+    const ev = etats[tour]!.evenement;
     if (ev && c.evenement) {
       const pris = ev.options.find((o) => o.id === c.evenement);
-      let mieux: { titre: string; fin: number; impact: number } | null = null;
+      let mieux: { id: string; titre: string; fin: number; impact: number } | null = null;
       for (const o of ev.options) {
         if (o.id === c.evenement) continue;
         // Un remplacement payé plus tard se juge à ce moment-là, pas ici.
         const hors = o.id !== 'batterie-remplacer' && c.evenement !== 'batterie-remplacer';
-        const fin = rejouer(graine, avec(choix, tour, { evenement: o.id }), hors);
-        if (fin !== null && (!mieux || fin > mieux.fin)) mieux = { titre: o.titre, fin, impact: (hors ? reelAchats : reel) - fin };
+        const fin = rejouer(avec(choix, tour, { evenement: o.id }), hors);
+        if (fin !== null && (!mieux || fin > mieux.fin)) mieux = { id: o.id, titre: o.titre, fin, impact: (hors ? reelAchats : reel) - fin };
       }
       if (pris && mieux) {
         const { impact } = mieux;
+        const dur = (CONFORT_EVENEMENT[mieux.id] ?? 0) < (CONFORT_EVENEMENT[c.evenement] ?? 0) - 4 ? ' Mais la famille aurait eu moins de confort.' : '';
         candidates.push({
-          sujet: `evenement-${ev.type}`, tour, impact, titre: `${ev.titre}, ${quand(tour)}`,
+          sujet: `evenement-${ev.type}`, genre: 'evenement', tour, impact, titre: `${ev.titre}, ${quand(tour)}`,
           texte: impact >= 0
             ? `« ${pris.titre} » t'a rapporté ${euros(impact)} de plus que « ${mieux.titre} ».`
-            : `« ${mieux.titre} » t'aurait laissé ${euros(impact)} de plus que « ${pris.titre} ».`,
+            : `« ${mieux.titre} » t'aurait laissé ${euros(impact)} de plus que « ${pris.titre} ».${dur}`,
         });
       }
     }
-    etat = jouer(etat, assainir(etat, c), { phrase: false }).etat;
   }
 
-  // Les deux plus fortes, sur deux sujets différents si possible.
+  // La plus forte, puis la plus forte d'un autre genre (achat, réglage, événement) si elle compte, sinon d'un autre sujet.
   const parPoids = (a: Candidate, b: Candidate) => Math.abs(b.impact) - Math.abs(a.impact);
   candidates.sort(parPoids);
   if (new Set(candidates.map((c) => c.sujet)).size < 2) candidates.push(...reserve.sort(parPoids));
   const premiere = candidates[0];
   if (!premiere) return [];
-  const seconde = candidates.find((c) => c.sujet !== premiere.sujet) ?? candidates[1];
+  const seconde = candidates.find((c) => c.genre !== premiere.genre && Math.abs(c.impact) >= IMPACT_PARLANT)
+    ?? candidates.find((c) => c.sujet !== premiere.sujet) ?? candidates[1];
   return [premiere, ...(seconde ? [seconde] : [])].map(({ tour, titre, texte, impact }) => ({ tour, titre, texte, impact: Math.round(impact) }));
 }

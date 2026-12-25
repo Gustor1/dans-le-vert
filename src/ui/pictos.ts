@@ -36,5 +36,21 @@ export const pictos = {
   alerte: svg(`<path d="M24 6 44 41H4z" fill="${SO}"/><path d="M24 19v10M24 35v.1" stroke-width="4"/>`),
   sonCoupe: svg(`<path d="M8 19h8l10-9v28l-10-9H8z" fill="${CR}"/><path d="M33 19l10 10M43 19 33 29"/>`),
   sonActif: svg(`<path d="M8 19h8l10-9v28l-10-9H8z" fill="${SO}"/><path d="M32 18q4 6 0 12M38 13q7 11 0 22"/>`),
+  dort: svg(`<path d="M5 24h13L5 41h13M22 13h10L22 26h10M36 4h8l-8 10h8" stroke="${CR}" stroke-width="4"/>`),
 } as const;
 export type NomPicto = keyof typeof pictos;
+
+/** L'eau d'une douche ou d'un bain : la forme change autant que la couleur (vapeur, à moitié, flocon). */
+export function repereEau(eau: 'chaude' | 'tiede' | 'froide', bain: boolean): string {
+  const fond = { chaude: TU, tiede: RO, froide: CI }[eau];
+  const vide = eau === 'tiede' ? CR : fond;
+  const dessin = bain
+    ? `<path d="M5 26h38v5q0 11-11 11H16Q5 42 5 31z" fill="${vide}"/>${eau === 'tiede' ? `<path d="M6.500 34h35q-1 7-9.500 7H16q-8.500 0-9.500-7z" fill="${fond}" stroke="none"/><path d="M5 26h38v5q0 11-11 11H16Q5 42 5 31z"/>` : ''}`
+    : `<path d="M24 14Q11 29 11 35a13 11 0 0 0 26 0q0-6-13-21z" fill="${vide}"/>${eau === 'tiede' ? `<path d="M12.500 34h23q0 10.500-11.500 10.500T12.500 34z" fill="${fond}" stroke="none"/><path d="M24 14Q11 29 11 35a13 11 0 0 0 26 0q0-6-13-21z"/>` : ''}`;
+  const signe = {
+    chaude: `<path d="M${bain ? '14 18q-4-4 0-8t0-8M24 18q-4-4 0-8t0-8M34 18q-4-4 0-8t0-8' : '12 14q-4-4 0-7t0-6M36 14q4-4 0-7t0-6'}"/>`,
+    tiede: '',
+    froide: bain ? '<path d="M24 2v18M16 6.500l16 9M32 6.500l-16 9"/>' : '<path d="M24 27v13M18.500 30.500l11 6M29.500 30.500l-11 6" stroke-width="3"/>',
+  }[eau];
+  return `<svg viewBox="0 0 48 48" fill="none" stroke="${E}" stroke-width="3.600" stroke-linecap="round" stroke-linejoin="round">${dessin}${signe}</svg>`;
+}
