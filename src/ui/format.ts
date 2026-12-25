@@ -1,4 +1,4 @@
-import { FOYERS, appareilDuFoyer, bruit, direHeure, recouvrement, SOLEIL } from '../moteur';
+import { FOYERS, direHeure, recouvrement, SOLEIL } from '../moteur';
 import type { Appareil, Bilan, FoyerId, Heure, Meteo, Saison } from '../moteur/types';
 
 const entier = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 });
@@ -58,18 +58,3 @@ export const txt = (s: string): string => s.replace(/ (?=[:;?!€%])/g, FINE).re
 /** Gain arrondi pour que la somme tombe juste avec le compteur, à l'euro près. */
 export const gainAffiche = (b: Bilan): number =>
   Math.round(b.compteApres) - Math.round(b.compteAvant) + Math.round(b.depense);
-
-/** Au premier tour, le joueur n'a réglé que la machine : la phrase ne parle que d'elle. */
-export function phraseDuPremierTour(b: Bilan): string {
-  const h = b.heures.machine;
-  const { duree } = appareilDuFoyer(FOYERS[b.foyer], 'machine', b.saison);
-  const t = tarif(b.foyer, b.saison, h, duree);
-  const soleil = ensoleillement(b.saison, b.meteo, h, duree);
-  const reveilles = bruit(b.foyer, h).map((x) => x.qui);
-  const prix = { creuses: 'en heures creuses, moins chères', pleines: 'en heures pleines, au prix fort', cheval: 'à cheval sur les deux prix' }[t];
-  const suite = reveilles.length ? `Mais ${liste(reveilles)} ${reveilles.length > 1 ? 'ont' : 'a'} mal dormi.`
-    : soleil === 'plein' ? 'Ton panneau l\'a aidée.'
-    : soleil === 'peu' ? 'Ton panneau l\'a aidée un petit peu.'
-    : 'Et sans soleil pour l\'aider.';
-  return `Ta machine a tourné ${deA(h, finDe(h, duree))}, ${prix}. ${suite}`;
-}

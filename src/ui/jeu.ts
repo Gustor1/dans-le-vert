@@ -5,7 +5,7 @@ import { creerScene } from '../scene';
 import { sons } from '../son';
 import { creerCompteur } from './compteur';
 import { creerFamille } from './famille';
-import { cetteSaison, deA, eurosSignes, gainAffiche, kwh, liste, nomSaison, phraseDuPremierTour } from './format';
+import { cetteSaison, deA, eurosSignes, gainAffiche, kwh, liste, nomSaison } from './format';
 import { panneauAchats, panneauEvenement, panneauFoyers, panneauJournee, panneauMatin, panneauSoir, panneauTitre, type ReglagesMatin } from './panneaux';
 import { pictos } from './pictos';
 import { creerRuban } from './ruban';
@@ -233,8 +233,7 @@ export function lancerJeu(racine: HTMLElement): void {
     compteur.vitesse(Math.sign(net) * Math.min(4, 0.6 + Math.abs(net)));
   }
 
-  function soir(resultat: Bilan, avant: Etat, regles: Appareil[]): void {
-    const b = resultat.tour === 0 ? { ...resultat, phrase: phraseDuPremierTour(resultat) } : resultat;
+  function soir(b: Bilan, avant: Etat, regles: Appareil[]): void {
     afficher('soir', panneauSoir(b, { fin: etat.tour >= NB_TOURS ? 'Voir mes 20 ans' : null }));
     const dit = famille.montrer({
       etat: avant, heures: b.heures, appareils: etat.pilotage ? [] : regles,

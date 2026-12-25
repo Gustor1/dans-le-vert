@@ -260,7 +260,11 @@ function phrasesAchat(b: BilanSansPhrase, avant: Etat, achat: Achat, cout: numbe
     if (mieux >= EUROS_MIN) return [`${debut}, mais il a déjà choisi de meilleures heures : ${euros(mieux)} de mieux ${cette(b.saison)}`];
   }
   // Même si TOUT le gain venait de cet achat, il ne serait pas remboursé avant la fin.
-  if ((2 * (20 - b.annee) + 1) * gainMax(b, avant) < cout) return [`${debut} : si près de la fin, tu n'auras sans doute pas le temps de récupérer ce prix`];
+  if ((2 * (20 - b.annee) + 1) * gainMax(b, avant) < cout) {
+    return b.annee >= 13
+      ? [`${debut} : si près de la fin, tu n'auras sans doute pas le temps de récupérer ce prix`]
+      : [`${debut} : avec tes heures actuelles, 20 ans ne suffiront pas à récupérer ce prix`];
+  }
   if (b.compteApres >= 0) return [`${debut}, et tu restes quand même dans le vert`];
   if (b.compteAvant >= 0) return [`${sujet} ${replonge} dans le rouge : ${prix} à rembourser avec les économies des prochaines années`];
   const v = [`${debut} : ton compte descend maintenant, et c'est ${travail} travail des prochaines années qui compte`];
@@ -365,7 +369,9 @@ function causesAppareils(b: BilanSansPhrase, m: Monde, appareils: readonly Appar
     const perdus = tous && gagneDoux < gagneTous * 0.5 ? eauPerdue(m, b.douches, tous.h) : [];
     if (perdus.length > 0 && gagneTous >= 4 * EUROS_MIN) {
       const c = { a, h, v: tous!.h, manque: gagneTous };
-      causes.push({ poids: c.manque * 0.6, regret: true, variantes: phrasesEchange(b, m, c, perdus) });
+      // Un joueur qui ménage la douche l'a choisi : on lui dit le prix quelques fois, puis on parle d'autre chose.
+      causes.push({ poids: c.manque * 0.6, regret: true, variantes: phrasesEchange(b, m, c, perdus),
+        limite: { famille: /évite l'eau|aurait eu l'eau|aurait été pour/, max: 5 } });
     } else if (doux && gagneDoux >= EUROS_MIN) {
       const c = { a, h, v: doux.h, manque: gagneDoux };
       conseils.push(c);
