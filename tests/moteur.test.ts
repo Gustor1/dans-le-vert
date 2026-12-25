@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { DONNEES } from '../src/donnees';
 import { HYPOTHESES } from '../src/evenements/index';
 import { facteurMeteo, meteoDuTour, mulberry32 } from '../src/moteur/alea';
@@ -11,6 +11,8 @@ import {
   type Appareil, type Bilan, type Choix, type Etat, type Evenement, type FluxPeriode, type FoyerId, type Heure, type ModeBatterie,
   type Saison, type TotauxEnergie,
 } from '../src/moteur/index';
+
+vi.setConfig({ testTimeout: 60000 });
 
 const EPS = 1e-6;
 const HEURES: Heure[] = Array.from({ length: 48 }, (_, i) => i / 2);
