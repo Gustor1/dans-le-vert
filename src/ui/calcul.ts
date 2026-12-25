@@ -1,59 +1,80 @@
-// Page « Comment c'est calculé ». Les chiffres viennent tous de DONNEES.
+// Page « Comment c'est calculé ». Prix, coûts et énergies viennent de DONNEES ; les règles des heures creuses, de REGLES.
 import './calcul.css';
 import { DONNEES, type Donnee } from '../donnees';
 import { HYPOTHESES } from '../evenements/index';
-import { CONSO_SOIR, CONFORT } from '../moteur/famille';
-import { BASE_PAR_JOUR, DEPART, SIMULTANEITE, SURUSURE_USAGE } from '../moteur/hypotheses';
+import { FOYERS, LISTE_FOYERS, JOURS, PUISSANCE_MAX, SOLEIL, appareilDuFoyer, confort, dansPlages, direHeure, douchesDuJour, type Foyer } from '../moteur';
+import { CONSO_SOIR } from '../moteur/famille';
+import { ANNEE_VOITURE, DEPART, SIMULTANEITE, SURUSURE_USAGE } from '../moteur/hypotheses';
+import type { Plage, Saison } from '../moteur/types';
 
 type Cle = keyof typeof DONNEES;
 
-const nombre = (n: number, decimales = 0): string =>
-  new Intl.NumberFormat('fr-FR', { minimumFractionDigits: decimales, maximumFractionDigits: decimales }).format(n);
-const entier = (n: number): string => nombre(n);
-const euros = (n: number): string => `${nombre(n, 2)}\u00a0€`;
-const eurosRonds = (n: number): string => `${entier(n)}\u00a0€`;
+/** Textes officiels et pages qui ne donnent pas un chiffre du moteur. Toutes ouvertes en décembre 2026. */
+const REGLES = {
+  annexeCre: { nom: 'CRE, « Focus sur l’évolution du placement des heures creuses »', url: 'https://www.cre.fr/fileadmin/Documents/Communiques_de_presse/2025/250206_Annexe_CP_TURPE_7_HPHC.pdf', date: '2025-02-06', sert: 'règles, nombre de foyers, exemples d’horaires' },
+  faqCre: { nom: 'CRE, questions et réponses sur les heures creuses', url: 'https://www.cre.fr/fileadmin/Documents/Communiques_de_presse/2025/250206_FAQ_HP-HC.pdf', date: '2025-02-06', sert: 'qui place les heures creuses, où les lire, le chauffe-eau' },
+  heuresCreuses2026: { nom: 'photovoltaique.info, évolution des heures creuses au 1er décembre 2026', url: 'https://www.photovoltaique.info/fr/actualites/detail/heures-creuses-evolution-au-1er-decembre-2026/', date: '2026-12-01', sert: 'plages permises, fin prévue du changement' },
+  courbes: { nom: 'CRE, construction des tarifs réglementés, profil RES1 d’Enedis', url: 'https://www.cre.fr/documents/open-data/construction-des-tarifs-reglementes-de-vente-delectricite.html', date: '2025', sert: 'à quelles heures une maison consomme' },
+  bruit: { nom: 'Service-Public, bruits de voisinage', url: 'https://www.service-public.gouv.fr/particuliers/vosdroits/F612', date: '2025-10-24', sert: 'le tapage nocturne' },
+  batterie: { nom: 'photovoltaique.info, les batteries', url: 'https://www.photovoltaique.info/fr/realiser-une-installation/choix-du-materiel/batteries-stockage-virtuel-et-autres-accesoires/les-batteries/', date: '2026-11-19', sert: 'l’avis sur leur rentabilité' },
+} as const;
+type Regle = keyof typeof REGLES;
+
+const nombre = (n: number, max = 0, min = 0): string =>
+  new Intl.NumberFormat('fr-FR', { minimumFractionDigits: min, maximumFractionDigits: max }).format(n);
+const eurosRonds = (n: number): string => `${nombre(n)}\u00a0€`;
+const euros = (n: number): string => `${nombre(n, 2, 2)}\u00a0€`;
 /** Prix d'un kWh en centimes, sans zéro inutile : 21,42 ou 1,1. */
-const centimes = (n: number): string =>
-  `${new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 }).format(n * 100)}\u00a0centimes`;
-const pourcent = (n: number): string =>
-  `${new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 }).format(n * 100)}\u00a0%`;
+const centimes = (n: number, max = 2): string => `${nombre(n * 100, max)}\u00a0centime${n * 100 >= 2 ? 's' : ''}`;
+const pourcent = (n: number, max = 1): string => `${nombre(n * 100, max)}\u00a0%`;
+const kwh = (n: number, max = 0): string => `${nombre(n, max)}\u00a0kWh`;
+const ans = (n: number): string => `${nombre(n)}\u00a0ans`;
+const parAn = (n: number): string => `${pourcent(n)} par an`;
+const liste = (l: readonly string[]): string => (l.length < 2 ? (l[0] ?? '') : `${l.slice(0, -1).join(', ')} et ${l.at(-1)}`);
 
 /** Nom courant et mise en forme de chaque donnée. Une clé oubliée bloque la compilation. */
 const LIGNES: Record<Cle, { nom: string; valeur: (n: number) => string }> = {
-  prixPlein: { nom: 'Acheter 1 kWh en heures pleines', valeur: centimes },
-  prixCreux: { nom: 'Acheter 1 kWh en heures creuses', valeur: centimes },
-  prixVente: { nom: 'Vendre 1 kWh de surplus, hors taxes', valeur: centimes },
-  haussePrix: { nom: 'Hausse du prix d’achat', valeur: (n) => `${pourcent(n)} par an` },
-  indexationVente: { nom: 'Hausse du prix de vente', valeur: (n) => `${pourcent(n)} par an` },
-  coutPanneaux: { nom: 'Panneaux, pour 1 kWc posé', valeur: eurosRonds },
-  coutBatterie: { nom: 'Batterie, pour 1 kWh', valeur: eurosRonds },
+  prixPlein: { nom: '1 kWh en heures pleines', valeur: centimes },
+  prixCreux: { nom: '1 kWh en heures creuses', valeur: centimes },
+  abonnement: { nom: 'L’abonnement, pour un an', valeur: euros },
+  prixVente: { nom: '1 kWh vendu, hors taxes', valeur: centimes },
+  fraisVente: { nom: 'Frais pour pouvoir vendre, par an', valeur: euros },
+  haussePrix: { nom: 'Hausse du prix d’achat', valeur: parAn },
+  indexationVente: { nom: 'Hausse du prix de vente', valeur: parAn },
+  coutPanneaux: { nom: 'Panneaux posés, pour 1 kWc', valeur: eurosRonds },
+  coutBatterie: { nom: 'Batterie posée, pour 1 kWh', valeur: eurosRonds },
   coutPilotage: { nom: 'Pilotage automatique posé', valeur: eurosRonds },
-  coutOnduleur: { nom: 'Onduleur, pour 1 kWc', valeur: eurosRonds },
-  vieOnduleur: { nom: 'Durée de vie de l’onduleur', valeur: (n) => `${entier(n)}\u00a0ans` },
-  productionAnnuelle: { nom: 'Production de 1 kWc en un an', valeur: (n) => `${entier(n)}\u00a0kWh` },
-  partEte: { nom: 'Part produite d’avril à septembre', valeur: pourcent },
-  usurePanneaux: { nom: 'Usure des panneaux', valeur: (n) => `${pourcent(n)} par an` },
-  viePanneaux: { nom: 'Durée de vie des panneaux', valeur: (n) => `${entier(n)}\u00a0ans` },
-  vieBatterie: { nom: 'Durée de vie d’une batterie', valeur: (n) => `${entier(n)}\u00a0ans` },
-  usureBatterie: { nom: 'Capacité perdue par une batterie', valeur: (n) => `${pourcent(n)} par an` },
+  coutOnduleur: { nom: 'Onduleur neuf, pour 1 kWc', valeur: eurosRonds },
+  productionAnnuelle: { nom: 'Production de 1 kWc en un an', valeur: kwh },
+  partEte: { nom: 'Part produite d’avril à octobre', valeur: pourcent },
+  usurePanneaux: { nom: 'Usure des panneaux', valeur: parAn },
+  viePanneaux: { nom: 'Durée de vie des panneaux', valeur: ans },
+  vieOnduleur: { nom: 'Durée de vie de l’onduleur', valeur: ans },
+  vieBatterie: { nom: 'Durée de vie d’une batterie', valeur: ans },
+  usureBatterie: { nom: 'Capacité perdue par une batterie', valeur: parAn },
   rendementBatterie: { nom: 'Énergie rendue par la batterie', valeur: pourcent },
-  consommationAnnuelle: { nom: 'Consommation d’un foyer en un an', valeur: (n) => `${entier(n)}\u00a0kWh` },
-  ballon: { nom: 'Chauffe-eau, en un an', valeur: (n) => `${entier(n)}\u00a0kWh` },
-  machine: { nom: 'Lave-linge, lave-vaisselle et sèche-linge, en un an', valeur: (n) => `${entier(n)}\u00a0kWh` },
-  voiture: { nom: 'Voiture électrique, en un an', valeur: (n) => `${entier(n)}\u00a0kWh` },
+  consommationAnnuelle: { nom: 'Client moyen, en un an', valeur: kwh },
+  ballon: { nom: 'Chauffe-eau, en un an', valeur: kwh },
+  puissanceBallon: { nom: 'Puissance du chauffe-eau', valeur: (n) => `${nombre(n, 1)}\u00a0kW` },
+  machine: { nom: 'Lave-linge, lave-vaisselle et sèche-linge, en un an', valeur: kwh },
+  voiture: { nom: 'Voiture électrique, en un an', valeur: kwh },
 };
-
-const GROUPES: { titre: string; cles: Cle[] }[] = [
-  { titre: 'Le prix du courant', cles: ['prixPlein', 'prixCreux', 'prixVente', 'haussePrix', 'indexationVente'] },
-  { titre: 'Le prix du matériel', cles: ['coutPanneaux', 'coutBatterie', 'coutPilotage', 'coutOnduleur'] },
+const GROUPES: { titre: string; cles: Cle[]; regles?: Regle[] }[] = [
+  { titre: 'Les prix du courant', cles: ['prixPlein', 'prixCreux', 'abonnement', 'prixVente', 'fraisVente', 'haussePrix', 'indexationVente'] },
+  { titre: 'Les règles et les habitudes', cles: [], regles: ['annexeCre', 'faqCre', 'heuresCreuses2026', 'courbes', 'bruit'] },
+  { titre: 'Le prix du matériel', cles: ['coutPanneaux', 'coutBatterie', 'coutPilotage', 'coutOnduleur'], regles: ['batterie'] },
   { titre: 'Le soleil et l’usure', cles: ['productionAnnuelle', 'partEte', 'usurePanneaux', 'viePanneaux', 'vieOnduleur', 'vieBatterie', 'usureBatterie', 'rendementBatterie'] },
-  { titre: 'La maison', cles: ['consommationAnnuelle', 'ballon', 'machine', 'voiture'] },
+  { titre: 'Ce que la maison consomme', cles: ['consommationAnnuelle', 'ballon', 'puissanceBallon', 'machine', 'voiture'] },
 ];
+/** Affichés pour situer, jamais lus par le calcul. */
+const REPERES: ReadonlySet<Cle> = new Set<Cle>(['viePanneaux', 'vieOnduleur', 'vieBatterie', 'ballon', 'consommationAnnuelle']);
+/** Leur précision est déjà dans les sections « Les prix » et « Les heures creuses ». */
+const NOTE_DEJA_DITE: ReadonlySet<Cle> = new Set<Cle>(['prixCreux', 'abonnement', 'fraisVente']);
 
 const LECTURES: Record<Donnee['lecture'], string> = {
-  directe: 'Lu sur la page de la source.',
-  extrait: 'Lu dans un extrait de recherche.',
-  hypothese: 'Hypothèse du jeu, pas une mesure.',
+  directe: 'Lu sur la page',
+  extrait: 'Lu dans un extrait',
+  hypothese: 'Choix du jeu',
 };
 
 const MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
@@ -62,76 +83,234 @@ function dateLisible(date: string): string {
   const nomMois = mois ? MOIS[Number(mois) - 1] : undefined;
   if (!nomMois) return annee ?? date;
   if (!jour) return `${nomMois} ${annee}`;
-  return `${Number(jour) === 1 ? '1er' : Number(jour)} ${nomMois} ${annee}`;
+  return `${Number(jour) === 1 ? '1er' : Number(jour)}\u00a0${nomMois} ${annee}`;
 }
 
 const proteger = (t: string): string =>
-  t.replace(/ (?=[%€;:]|kWc|kWh|kVA|kW)/g, '\u00a0').replace(/(\d) (?=\d{3}(?!\d))/g, '$1\u00a0').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+  t.replace(/ (?=[%€;:?!»]|kWc|kWh|kVA|kW)/g, '\u00a0').replace(/« /g, '«\u00a0').replace(/(\d) (?=\d{3}(?!\d))/g, '$1\u00a0').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+/** Pas de « : » ni de « ; » seul en début de ligne. */
+const lierPonctuation = (html: string): string => html.replace(/ (?=[:;?!»](?:\s|<|$))/g, '\u00a0').replace(/« /g, '«\u00a0');
+const lien = (url: string, texte: string): string => (url.startsWith('https://')
+  ? `<a href="${proteger(url)}" target="_blank" rel="noopener">${proteger(texte)}<span class="calcul-invisible"> (nouvel onglet)</span></a>`
+  : proteger(texte));
+const voir = (r: Regle, texte: string): string => lien(REGLES[r].url, texte);
 
+const P = DONNEES.prixPlein.valeur, C = DONNEES.prixCreux.valeur, V = DONNEES.prixVente.valeur;
+
+/* ---------- Les prix ---------- */
+function prix(cle: Cle): string {
+  return `<div><dt>${LIGNES[cle].nom}</dt><dd>${LIGNES[cle].valeur(DONNEES[cle].valeur)}</dd></div>`;
+}
+function lesPrix(): string {
+  const seuil = Math.round(DONNEES.fraisVente.valeur / V / 10) * 10;
+  return `
+    <p>Oui, ce sont les vrais. Le jeu prend le <strong>tarif réglementé</strong>, option heures pleines et heures creuses. Il est publié par la CRE, l’autorité qui surveille le marché de l’énergie.</p>
+    <dl class="calcul-prix">${(['prixPlein', 'prixCreux', 'abonnement'] as const).map(prix).join('')}</dl>
+    <p class="calcul-date">Prix du ${dateLisible(DONNEES.prixPlein.date)}, toutes taxes comprises, pour une puissance de 6\u00a0kVA. Chez un autre fournisseur, ils peuvent changer.</p>
+    <h3>Et l’abonnement ?</h3>
+    <p>Il se paie en plus des kWh. Il est le même avec ou sans panneaux. Il ne change donc rien à ton score, et le jeu le laisse de côté.</p>
+    <h3>Vendre son soleil</h3>
+    <dl class="calcul-prix">${(['prixVente', 'fraisVente'] as const).map(prix).join('')}</dl>
+    <p class="calcul-date">Prix de vente du ${dateLisible(DONNEES.prixVente.date)}. Frais fixés par la CRE le ${dateLisible(DONNEES.fraisVente.date)}, taxes comprises.</p>
+    <p>Un kWh de soleil utilisé en heures pleines t’évite ${centimes(P)}. Vendu, il rapporte ${centimes(V)}. C’est environ ${nombre(P / V)}\u00a0fois moins.</p>
+    <p>Et vendre a des frais fixes. Il faut vendre environ ${kwh(seuil)} par an juste pour les payer. <strong>Si tu vends peu, ça te coûte plus que ça ne rapporte.</strong> Le jeu retire ces frais à chaque saison.</p>`;
+}
+
+/* ---------- Les heures creuses ---------- */
+const enMots = (p: Plage): string => `de ${direHeure(p.debut)} à ${direHeure(p.fin)}`;
+const pct = (h: number): string => `${((h / 24) * 100).toFixed(2)}%`;
+const memesPlages = (f: Foyer): boolean => JSON.stringify(f.heuresCreuses.ete) === JSON.stringify(f.heuresCreuses.hiver);
+
+/** Une journée de 0 h à 24 h : bloc haut = heures pleines, bloc bas = heures creuses. */
+function barre(nom: string, plages: readonly Plage[]): string {
+  const morceaux = plages.flatMap((p) => (p.debut < p.fin ? [p] : [{ debut: 0, fin: p.fin }, { debut: p.debut, fin: 24 }]))
+    .sort((a, b) => a.debut - b.debut);
+  return `<div class="calcul-jour">
+    <p><b>${nom}</b> ${plages.map(enMots).join(', puis ')}</p>
+    <div class="calcul-barreau" aria-hidden="true">${morceaux.map((m) => `<i${m.debut === 0 ? ' class="minuit-avant"' : m.fin === 24 ? ' class="minuit-apres"' : ''} style="left:${pct(m.debut)};width:${pct(m.fin - m.debut)}">${m.fin - m.debut >= 4.5 ? 'creuses' : ''}</i>`).join('')}</div>
+  </div>`;
+}
+function dessinHoraires(): string {
+  const graduations = `<div class="calcul-heures" aria-hidden="true">${[0, 6, 12, 18, 24].map((h) => `<span style="left:${pct(h)}">${h}\u00a0h</span>`).join('')}</div>`;
+  return `<figure class="calcul-horaires">
+    <figcaption>Les heures creuses des trois familles</figcaption>
+    <p class="calcul-legende"><span><i class="haut"></i>Bloc haut : heures pleines</span> <span><i class="bas"></i>Bloc bas : heures creuses</span></p>
+    ${LISTE_FOYERS.map((f) => `<div class="calcul-foyer"><h4>${f.nom}</h4>
+      ${memesPlages(f) ? barre('Toute l’année,', f.heuresCreuses.ete) : barre('L’été,', f.heuresCreuses.ete) + barre('L’hiver,', f.heuresCreuses.hiver)}
+      ${graduations}</div>`).join('')}
+  </figure>`;
+}
+function lesHeuresCreuses(): string {
+  return `
+    <p>Avec cette option, tu as <strong>8\u00a0heures moins chères par jour</strong>. Au moins 5 se suivent la nuit. Les autres peuvent tomber l’après-midi, surtout d’avril à octobre.</p>
+    <p>Elles ne sont pas les mêmes pour tout le monde. C’est le gestionnaire du réseau qui les place, pas toi (${voir('faqCre', 'CRE')}).</p>
+    ${dessinHoraires()}
+    <h3>Et chez toi ?</h3>
+    <p><strong>C’est écrit sur ta facture</strong>, ou dans ton espace client.</p>
+    <h3>C’est en train de changer</h3>
+    <p>En France, 14,5\u00a0millions de foyers ont cette option. Pour 11\u00a0millions d’entre eux, des heures creuses doivent changer de place (${voir('annexeCre', 'CRE, février 2025')}).</p>
+    <p>Le but : les sortir du matin (7\u00a0h à 11\u00a0h) et du début de soirée (17\u00a0h à 23\u00a0h), pour en mettre l’après-midi, quand le soleil produit. Dans le détail, elles peuvent aller :</p>
+    <ul class="calcul-points">
+      <li><b>L’été,</b> de 23\u00a0h à 7\u00a0h et de 10\u00a0h à 18\u00a0h.</li>
+      <li><b>L’hiver,</b> de 21\u00a0h à 7\u00a0h et de 11\u00a0h à 17\u00a0h.</li>
+    </ul>
+    <p>Ça se fait petit à petit depuis novembre 2025. La fin est prévue en 2027, en octobre selon ${voir('heuresCreuses2026', 'photovoltaique.info')}. Dans le jeu, les horaires d’une famille ne bougent pas pendant les 20\u00a0ans.</p>
+    <p class="calcul-date">Ces règles ont été lues directement sur les deux sites.</p>`;
+}
+
+/* ---------- Les familles, l'eau, le moral ---------- */
+const parAnnee = (jour: (s: Saison) => number): number => JOURS.ete * jour('ete') + JOURS.hiver * jour('hiver');
+const maison = (f: Foyer): number => parAnnee((s) => f.base[s] + appareilDuFoyer(f, 'machine', s).kwh + appareilDuFoyer(f, 'ballon', s).kwh);
+const cent = (n: number): number => Math.round(n / 100) * 100;
+
+function lesFamilles(): string {
+  return `
+    <p>Ces personnes sont <strong>inventées</strong>. Leurs heures creuses, elles, copient trois exemples publiés par la CRE.</p>
+    <ul class="calcul-points">${LISTE_FOYERS.map((f) => `<li><b>${f.nom}.</b> ${f.resume}. Environ ${kwh(cent(maison(f)))} par an, puis ${kwh(cent(f.kwhVoitureParAn))} de plus avec la voiture.</li>`).join('')}</ul>
+    <p>Ces consommations sont <strong>estimées</strong>. Un client moyen au tarif réglementé est à ${kwh(DONNEES.consommationAnnuelle.valeur)} par an, d’après un extrait de la CRE.</p>
+    <p>Pour savoir à quelle heure une maison consomme, le jeu part d’une courbe nationale d’Enedis. Il l’adapte à chaque famille. C’est notre estimation, pas une mesure.</p>
+    <p>La voiture électrique arrive la ${ANNEE_VOITURE}e\u00a0année.</p>`;
+}
+
+/** Les familles qui peuvent avoir une douche tiède ou froide selon l'heure de chauffe. */
+const ballonsJustes = (): Foyer[] => LISTE_FOYERS.filter((f) => (['ete', 'hiver'] as const).some((s) =>
+  Array.from({ length: 48 }, (_, i) => i / 2).some((h) => douchesDuJour(f.id, s, h).some((d) => d.eau !== 'chaude'))));
+
+function lEauChaude(): string {
+  const justes = ballonsJustes();
+  return `
+    <h3>Ce qui est vrai</h3>
+    <ul class="calcul-points">
+      <li>Un ballon bien choisi garde l’eau chaude <b>le matin et le soir</b>. Il ne refroidit que de quelques degrés en une nuit.</li>
+      <li>Ce qui le vide, ce sont <b>les litres</b>, douche après douche. Pas l’heure.</li>
+      <li>Il peut chauffer la nuit ou l’après-midi. La CRE le dit : avec deux plages d’heures creuses, il démarre deux fois, sans effet sur ton confort (${voir('faqCre', 'source')}).</li>
+      <li>L’hiver, l’eau du réseau est plus froide. Il faut plus de courant pour la même douche.</li>
+    </ul>
+    <h3>Ce qui est exagéré</h3>
+    <p>${justes.length ? `Chez ${liste(justes.map((f) => f.nom).map((n, i) => (i ? `chez ${n}` : n)))}, le ballon est <strong>un peu trop petit exprès</strong>. La dernière douche peut donc être tiède, et il faut bien choisir l’heure. Avec un ballon de 200\u00a0litres, le jeu leur donnerait toujours de l’eau chaude.` : 'Le ballon ne chauffe qu’une fois par jour. En vrai, il peut démarrer deux fois.'}</p>
+    <p>Les litres de chaque douche et la température de l’eau sont des estimations.</p>`;
+}
+
+function leMoral(): string {
+  const nuit = -confort('martin', 'machine', 'ete', 2);
+  const jour = appareilDuFoyer(FOYERS.martin, 'machine', 'ete').kwh * (P - C);
+  return `
+    <p>Le moral va de 0 à 100. <strong>Il est inventé pour le jeu</strong>, sans source. Une machine en pleine nuit retire ${nombre(nuit)}\u00a0points. Une douche froide en retire aussi.</p>
+    <p>Une famille fatiguée consomme ${pourcent(CONSO_SOIR.fatigue - 1)} de plus le soir, et ${pourcent(CONSO_SOIR.bout - 1)} si elle est à bout. En forme, ${pourcent(1 - CONSO_SOIR.forme)} de moins. C’est inventé aussi.</p>
+    <h3>Le bruit la nuit</h3>
+    <p>Le <strong>tapage nocturne</strong> existe vraiment, de 22\u00a0h à 7\u00a0h. Lancer une machine la nuit n’est pas interdit. C’est gêner ses voisins qui peut coûter une amende (${voir('bruit', 'Service-Public')}).</p>
+    <p>Et l’enjeu est petit. Faire tourner les machines du jour en heures creuses plutôt qu’en heures pleines fait gagner environ ${centimes(jour, 0)} par jour à la famille de Lili.</p>`;
+}
+
+/* ---------- Le soleil et les années ---------- */
+function leSoleil(): string {
+  const part = (s: Saison, a: number, b: number): number => SOLEIL[s].slice(a * 2, b * 2).reduce((x, y) => x + y, 0);
+  // Usure comptée comme dans le moteur : des points de la capacité neuve, chaque année.
+  const reste = (cycles: number): string => pourcent(1 - DONNEES.usureBatterie.valeur * (1 + SURUSURE_USAGE * cycles) * 10, 0);
+  const derniere = P * (1 + DONNEES.haussePrix.valeur) ** 19;
+  const h = HYPOTHESES;
+  return `
+    <h3>Le soleil</h3>
+    <p>Deux panneaux font 1\u00a0kWc. Près de Strasbourg, ils donnent environ ${kwh(DONNEES.productionAnnuelle.valeur)} par an, dont ${pourcent(DONNEES.partEte.valeur, 0)} d’avril à octobre.</p>
+    <p>La courbe de la journée est <strong>calculée</strong> avec la position du soleil, pour un toit plein sud et sans ombre. Ce n’est pas une mesure. L’été, ${pourcent(part('ete', 11, 17), 0)} du soleil arrive entre 11\u00a0h et 17\u00a0h.</p>
+    <p>Tout ne tombe pas au bon moment : un nuage passe, la bouilloire démarre. Le jeu compte que ${pourcent(SIMULTANEITE)} du soleil utilisable sert sur le moment. C’est un choix, sans source.</p>
+    <h3>La météo</h3>
+    <p>Une journée est répétée toute la saison : ${JOURS.ete}\u00a0jours l’été, ${JOURS.hiver} l’hiver. Les bonnes et les mauvaises années sont donc <strong>plus marquées que dans la vie</strong>. En moyenne, la production reste la bonne.</p>
+    <h3>La batterie</h3>
+    <p>Elle rend ${pourcent(DONNEES.rendementBatterie.valeur)} de ce qu’elle reçoit. Elle s’use même sans servir. Après 10\u00a0ans, il lui reste ${reste(0)} de sa capacité, ou ${reste(1)} si elle se remplit chaque jour.</p>
+    <p>En vrai, une batterie est « rarement rentable » pour une maison en France, selon ${voir('batterie', 'photovoltaique.info')}.</p>
+    <h3>Les pannes et les surprises</h3>
+    <p>L’onduleur rend le courant des panneaux utilisable à la maison. Dans le jeu, il tombe <strong>toujours</strong> en panne vers la 12e\u00a0année. En vrai, près de 2 sur 3 marchent encore sans panne après 15\u00a0ans. Attendre une saison pour comparer les devis baisse le prix de ${pourcent(h.remiseDevis)}. C’est un choix du jeu.</p>
+    <p>Canicule, hiver gris : ça existe, mais la date et la force sont choisies pour le jeu. Un hiver gris retire ${pourcent(1 - h.productionGris)} de production.</p>
+    <h3>Les prix dans 20\u00a0ans</h3>
+    <p>Personne ne les connaît. Le jeu ajoute ${parAn(DONNEES.haussePrix.valeur)}, plus deux hausses surprises de ${pourcent(h.hausse)} au maximum. Le kWh en heures pleines passe ainsi de ${centimes(P, 0)} à ${centimes(derniere, 0)} la dernière année, ou ${centimes(derniere * (1 + h.hausse) ** 2, 0)} avec les deux surprises.</p>
+    <p class="calcul-effet"><strong>Ce que ça change :</strong> beaucoup. Dans nos essais, si le prix ne montait pas du tout, le même joueur finirait environ 2\u00a0000\u00a0€ plus bas.</p>
+    <h3>Le prix des panneaux</h3>
+    <p>Le jeu compte ${eurosRonds(DONNEES.coutPanneaux.valeur)} par kWc, même pour deux panneaux. En vrai, un petit chantier coûte plus cher par panneau.</p>
+    <p class="calcul-effet"><strong>Ce que ça change :</strong> le jeu est trop généreux quand tu achètes petit à petit.</p>`;
+}
+
+function leCompteur(): string {
+  const depart = DEPART.puissance * DONNEES.coutPanneaux.valeur + DEPART.batterie * DONNEES.coutBatterie.valeur;
+  return `
+    <p class="calcul-formule"><span>facture évitée</span> <span><b>+</b> soleil vendu</span> <span><b>−</b> frais de vente</span> <span><b>−</b> achats</span></p>
+    <p>La <strong>facture évitée</strong>, c’est la différence avec la même maison sans panneaux. Cette maison profite déjà des heures creuses. Déplacer un appareil peut donc te faire perdre un peu, si l’heure est mauvaise.</p>
+    <p>Tu démarres avec un panneau et ${kwh(DEPART.batterie)} de batterie, que tu viens de payer. Ton compte commence à −\u00a0${eurosRonds(depart)}.</p>
+    <p>Le <strong>kWh</strong> compte l’énergie, comme sur ta facture. Le <strong>kWc</strong> dit la taille des panneaux.</p>`;
+}
+
+function laisseDeCote(): string {
+  return `
+    <p>Pour rester simple, le jeu oublie des choses.</p>
+    <h3>Ce qui rend le jeu trop généreux</h3>
+    <ul class="calcul-points">
+      <li>l’assurance, l’entretien et le contrôle électrique ;</li>
+      <li>les intérêts, si tu empruntes ;</li>
+      <li>les arbres, les voisins et les toits mal orientés ;</li>
+      <li>les travaux pour passer en triphasé. Au-dessus de ${nombre(PUISSANCE_MAX)}\u00a0kWc, il faut parfois changer le branchement. Le toit du jeu s’arrête donc là.</li>
+    </ul>
+    <h3>Ce qui le rend trop sévère</h3>
+    <ul class="calcul-points">
+      <li>les aides, comme la TVA réduite, rare en 2026 ;</li>
+      <li>tout ce que tes panneaux rapporteront après la 20e\u00a0année.</li>
+    </ul>
+    <h3>Ce qui dépend de toi</h3>
+    <ul class="calcul-points">
+      <li>le chauffage électrique. Il demande beaucoup de courant l’hiver, quand les panneaux produisent peu ;</li>
+      <li>les week-ends et les vacances. Dans le jeu, tous les jours d’une saison se ressemblent ;</li>
+      <li>les autres contrats, comme Tempo ou le prix unique ;</li>
+      <li>les impôts sur la vente, pour les plus grandes installations.</li>
+    </ul>`;
+}
+
+/* ---------- Les sources ---------- */
+const pastille = (l: Donnee['lecture']): string => `<span class="calcul-lecture" data-lecture="${l}">${LECTURES[l]}</span>`;
 function ligneChiffre(cle: Cle): string {
   const d: Donnee = DONNEES[cle];
-  const source = d.url.startsWith('https://')
-    ? `<a href="${proteger(d.url)}" target="_blank" rel="noopener">${proteger(d.source)}<span class="calcul-invisible"> (nouvel onglet)</span></a>`
-    : proteger(d.source);
   return `<div class="calcul-chiffre">
-    <dt>${LIGNES[cle].nom}</dt>
+    <dt>${LIGNES[cle].nom}${REPERES.has(cle) ? ' <small>(repère, hors calcul)</small>' : ''}</dt>
     <dd class="calcul-valeur">${LIGNES[cle].valeur(d.valeur)}</dd>
-    <dd class="calcul-source">${source}. Date\u00a0:\u00a0${dateLisible(d.date)}.
-      <span class="calcul-lecture" data-lecture="${d.lecture}">${LECTURES[d.lecture]}</span>${d.note ? ` ${proteger(d.note)}` : ''}</dd>
+    <dd class="calcul-source">${pastille(d.lecture)} ${dateLisible(d.date)}. ${lien(d.url, d.source)}.${d.note && !NOTE_DEJA_DITE.has(cle) ? ` ${proteger(d.note)}` : ''}</dd>
   </div>`;
 }
-
-function exemple(): string {
-  const plein = DONNEES.prixPlein.valeur;
-  const vente = DONNEES.prixVente.valeur;
-  const evite = 80 * plein;
-  const vendu = 20 * vente;
-  return `<div class="calcul-exemple">
-    <h3>Un exemple avec 100 kWh de soleil</h3>
-    <p>Tu en utilises 80 en journée. Tu vends les 20 autres.</p>
-    <dl class="calcul-addition">
-      <div><dt>80 kWh pas achetés, à ${centimes(plein)}</dt><dd>+${euros(evite)}</dd></div>
-      <div><dt>20 kWh vendus, à ${centimes(vente)}</dt><dd>+${euros(vendu)}</dd></div>
-      <div class="calcul-total"><dt>Ton gain</dt><dd>+${euros(evite + vendu)}</dd></div>
-    </dl>
-    <p>Si tu avais tout vendu, tu aurais gagné ${euros(100 * vente)}. Utiliser son soleil rapporte ici bien plus que le vendre.</p>
-  </div>`;
+function ligneRegle(r: Regle): string {
+  const x = REGLES[r];
+  return `<div class="calcul-chiffre"><dt>Pour savoir : ${x.sert}</dt>
+    <dd class="calcul-source">${pastille('directe')} ${dateLisible(x.date)}. ${lien(x.url, x.nom)}.</dd></div>`;
+}
+function lesSources(): string {
+  const n = (l: Donnee['lecture']): number => Object.values(DONNEES).filter((d) => d.lecture === l).length;
+  return `
+    <p>Chaque chiffre dit comment il a été trouvé.</p>
+    <ul class="calcul-points calcul-cles">
+      <li>${pastille('directe')} La page a été ouverte. Le chiffre y est, ou la fourchette où on l’a choisi. ${n('directe')}\u00a0chiffres.</li>
+      <li>${pastille('extrait')} Vu dans le résumé d’un moteur de recherche. Reste à vérifier. ${n('extrait')}\u00a0chiffres.</li>
+      <li>${pastille('hypothese')} Décidé pour le jeu, parfois à partir de vrais chiffres. ${n('hypothese')}\u00a0chiffres.</li>
+    </ul>
+    <p><strong>Des sites n’ont pas pu être ouverts :</strong> ADEME, EDF, Enedis, Insee et les statistiques du ministère. PVGIS, l’outil européen qui estime le soleil, était en panne.</p>
+    ${GROUPES.map((g) => `<details class="calcul-groupe"><summary><b role="heading" aria-level="3">${g.titre}</b></summary><dl class="calcul-chiffres">${g.cles.map(ligneChiffre).join('')}${(g.regles ?? []).map(ligneRegle).join('')}</dl></details>`).join('')}`;
 }
 
-/** Réglages des événements, sans source : ils sont présentés comme des choix de jeu. */
-function surprises(): { nom: string; texte: string }[] {
-  const h = HYPOTHESES;
-  const ecart = (facteur: number): string => pourcent(Math.abs(facteur - 1));
-  return [
-    { nom: 'Canicule', texte: `${ecart(h.productionCanicule)} de production en plus. Avec la clim, tu consommes ${ecart(h.soirClim)} de plus le soir. Avec un ventilateur à ${eurosRonds(h.coutVentilateur)}, ${ecart(h.soirVentilateur)} de plus.` },
-    { nom: 'Hiver gris', texte: `${ecart(h.productionGris)} de production en moins et ${ecart(h.soirGris)} de courant en plus le soir. Avec un film à ${eurosRonds(h.coutFilm)} sur les fenêtres, ${ecart(h.soirFilm)} de moins le soir.` },
-    { nom: 'Le courant augmente', texte: `${pourcent(h.hausse)} d’un coup, pour de bon. Couper les veilles coûte ${eurosRonds(h.coutVeilles)} et retire ${ecart(h.soirVeilles)} de courant le soir, pendant six mois.` },
-    { nom: 'Onduleur en panne', texte: `Les panneaux ne donnent plus que ${pourcent(h.productionPanne)} de leur production. Attendre six mois fait baisser le devis de ${pourcent(h.remiseDevis)}.` },
-    { nom: 'Batterie fatiguée', texte: `La ménager retire ${ecart(h.batterieMenagee)} de stockage. La pousser à fond peut lui en faire perdre ${ecart(h.batterieLachee)} quelques années plus tard.` },
-  ];
-}
+/* ---------- La page ---------- */
+const SECTIONS: { id: string; titre: string; accroche: string; corps: () => string }[] = [
+  { id: 'prix', titre: 'Les prix', accroche: 'Vrais, datés, taxes comprises', corps: lesPrix },
+  { id: 'creuses', titre: 'Les heures creuses', accroche: '8 par jour, différentes selon le foyer', corps: lesHeuresCreuses },
+  { id: 'compteur', titre: 'Ton compteur', accroche: 'Ce qui le fait monter et descendre', corps: leCompteur },
+  { id: 'familles', titre: 'Les trois familles', accroche: 'Inventées, avec des horaires réalistes', corps: lesFamilles },
+  { id: 'eau', titre: 'L’eau chaude', accroche: 'Ce qui est vrai, ce qui est exagéré', corps: lEauChaude },
+  { id: 'moral', titre: 'Le moral et le bruit', accroche: 'Inventé pour le jeu', corps: leMoral },
+  { id: 'soleil', titre: 'Le soleil et les années', accroche: 'Météo, batterie, pannes, prix qui montent', corps: leSoleil },
+  { id: 'oublis', titre: 'Ce qu’on a laissé de côté', accroche: 'Assurance, aides, chauffage…', corps: laisseDeCote },
+  { id: 'sources', titre: 'Toutes les sources', accroche: 'Chaque chiffre, sa page et sa date', corps: lesSources },
+];
 
-/** Simplifications : ce que fait le jeu, puis ce que cela change. */
-function simplifications(): { titre: string; texte: string; effet: string }[] {
-  const kwh = (n: number): string => `${new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 }).format(n)}\u00a0kWh`;
-  // Usure comptée comme dans le moteur : des points de la capacité neuve, chaque année.
-  const resteBatterie = (cycles: number): string =>
-    `${entier(100 * (1 - DONNEES.usureBatterie.valeur * (1 + SURUSURE_USAGE * cycles) * DONNEES.vieBatterie.valeur))}\u00a0%`;
-  return [
-    { titre: 'Une journée vaut six mois', texte: 'Le jeu calcule une journée, puis la répète pendant environ 182 jours. La météo de cette journée compte pour tout le semestre.', effet: 'les bonnes et les mauvaises surprises sont plus fortes que dans la vie.' },
-    { titre: 'Quatre moments par jour', texte: `Matin, midi, soir et nuit. Le jeu ne voit pas le nuage qui passe ni la bouilloire qui s’allume. Alors il ne compte qu’une partie du soleil que la maison pourrait utiliser sur le moment : ${pourcent(SIMULTANEITE.matin)} le matin, ${pourcent(SIMULTANEITE.midi)} à midi, ${pourcent(SIMULTANEITE.soir)} le soir. Le reste part en batterie ou se vend.`, effet: 'ces trois chiffres sont des hypothèses du jeu, sans source. Chez toi, ce peut être plus ou moins.' },
-    { titre: 'Les heures creuses sont la nuit', texte: 'En vrai, une partie des heures creuses passe l’après-midi en été pour beaucoup de foyers.', effet: 'le jeu est un peu trop généreux. Il surestime ce que tu économises à midi.' },
-    { titre: 'Le courant augmente chaque année', texte: `Son prix monte de ${pourcent(DONNEES.haussePrix.valeur)} par an, plus quelques hausses surprises. Personne ne connaît les prix des 20 prochaines années.`, effet: 'si les prix montent plus vite, les panneaux rapportent plus. S’ils baissent, ils rapportent moins.' },
-    { titre: 'Des prix de matériel plutôt bas', texte: 'Les panneaux, l’onduleur et le pilotage sont comptés à des prix favorables. Deux panneaux coûtent le même tarif qu’un grand chantier. En vrai, une petite pose coûte sans doute plus cher par panneau.', effet: 'le jeu est trop généreux, surtout quand tu achètes peu à peu.' },
-    { titre: 'Le prix de la batterie est un choix', texte: `Le jeu prend ${eurosRonds(DONNEES.coutBatterie.valeur)} par kWh. Les prix annoncés avec la pose vont de 600 à 1\u00a0200\u00a0€.`, effet: 'le jeu est plutôt généreux. Au prix fort, une batterie est bien plus dure à rembourser.' },
-    { titre: 'Une seule sorte de batterie', texte: `Elle rend ${pourcent(DONNEES.rendementBatterie.valeur)} de l’énergie reçue. Ce chiffre vient d’un fabricant, pour un seul modèle. Avec le temps, elle stocke moins. Après ${entier(DONNEES.vieBatterie.valeur)} ans, il lui reste environ ${resteBatterie(0)} de sa capacité, ou ${resteBatterie(1)} si elle se remplit chaque jour. Cet écart lié à l’usage est un choix du jeu.`, effet: 'le jeu est sans doute un peu généreux sur l’énergie rendue. Pour l’usure, il s’appuie sur des batteries plus anciennes, donc il peut être trop sévère.' },
-    { titre: 'Pas d’aides, d’impôts ni de crédit', texte: 'Le jeu ignore les aides, les impôts et les intérêts d’un emprunt. Il ignore aussi l’entretien courant. Être dans le rouge ne coûte rien de plus.', effet: 'une aide rendrait l’achat plus facile. Un crédit le rendrait plus cher.' },
-    { titre: 'Pas de chauffage électrique', texte: `La maison se chauffe surtout autrement. Sans les machines, le chauffe-eau ni la voiture, elle consomme ${kwh(BASE_PAR_JOUR.ete)} par jour en été et ${kwh(BASE_PAR_JOUR.hiver)} en hiver : plus de lumière, de cuisine et un petit appoint. Ces deux chiffres sont des choix du jeu.`, effet: 'une maison chauffée à l’électricité achète bien plus de courant en hiver, quand les panneaux produisent peu.' },
-    { titre: 'Une famille avec un moral', texte: `Le moral va de 0 à 100. Chaque semestre, il bouge selon l’heure des appareils. Une machine la nuit retire ${-CONFORT.machine.hiver.soir} points, car elle réveille Lili. Un chauffe-eau lancé le matin en hiver en retire ${-CONFORT.ballon.hiver.matin}, car la douche est froide. Lancé la nuit, il en ajoute ${CONFORT.ballon.hiver.soir} : l’eau est chaude au réveil, comme en vrai. Une famille fatiguée consomme ${pourcent(CONSO_SOIR.fatigue - 1)} de plus le soir, et ${pourcent(CONSO_SOIR.bout - 1)} si elle est à bout. En forme, ${pourcent(1 - CONSO_SOIR.forme)} de moins.`, effet: 'ces points sont inventés pour le jeu. Chez toi, une machine silencieuse ou un départ différé change tout.' },
-    { titre: 'Des surprises inventées', texte: 'Canicule, hiver gris, panne : ces moments existent. Leur date et leur force sont choisies pour le jeu. Les réglages sont écrits plus bas.', effet: 'dans la vie, tu peux en avoir plus, moins, ou pas du tout.' },
-    { titre: 'Tout s’arrête après 20 ans', texte: `Des panneaux peuvent durer environ ${entier(DONNEES.viePanneaux.valeur)} ans. Le jeu ne compte rien après la vingtième année.`, effet: 'le jeu est trop sévère avec les achats tardifs.' },
-    { titre: 'Des chiffres encore à vérifier', texte: 'Les prix du courant, le tarif de vente et le prix des panneaux ont été lus sur leur page. Les autres chiffres viennent d’extraits affichés par un moteur de recherche.', effet: 'une erreur ou un oubli reste possible, dans un sens ou dans l’autre.' },
-  ];
+/** « À 6 h, c'est creux ou plein ? » : la réponse dépend de la famille. */
+function aSixHeures(): string {
+  const creux = LISTE_FOYERS.filter((f) => dansPlages(6, f.heuresCreuses.hiver));
+  const pleins = LISTE_FOYERS.filter((f) => !creux.includes(f));
+  const gens = (l: Foyer[]): string => l.map((f) => `pour ${f.nom}`).join(', et ');
+  if (!creux.length || !pleins.length) return 'Ça dépend du foyer. Regarde « Les heures creuses ».';
+  return `Ça dépend du foyer. Dans le jeu, à 6\u00a0h l’hiver, c’est encore creux ${gens(creux)}. C’est déjà plein ${gens(pleins)}.`;
 }
 
 export function creerPageCalcul(hote: HTMLElement, fermer: () => void): void {
@@ -150,44 +329,23 @@ export function creerPageCalcul(hote: HTMLElement, fermer: () => void): void {
       <h1 id="calcul-titre" tabindex="-1">Comment c’est calculé</h1>
     </header>
 
-    <section class="calcul-avis" aria-labelledby="calcul-avis">
-      <h2 id="calcul-avis">C’est un jeu, pas un conseil financier</h2>
-      <p>Il montre des idées vraies avec des calculs simplifiés. Il ne dit pas ce que rapporterait une installation chez toi. Avant d’acheter, demande plusieurs devis et un avis indépendant.</p>
+    <p class="calcul-avis"><strong>C’est un jeu, pas un conseil financier.</strong> Il ne dit pas ce que des panneaux rapporteraient chez toi.</p>
+
+    <section class="calcul-bref" aria-label="En bref">
+      <h2>Les prix sont vrais ?</h2>
+      <p>Oui. ${centimes(P)} en heures pleines, ${centimes(C)} en heures creuses. C’est le tarif réglementé du ${dateLisible(DONNEES.prixPlein.date)}, publié par la CRE.</p>
+      <h2>Avec l’abonnement ?</h2>
+      <p>Non, il est à part : ${eurosRonds(DONNEES.abonnement.valeur)} par an. Avec ou sans panneaux, tu paies le même.</p>
+      <h2>À 6\u00a0h, c’est creux ou plein ?</h2>
+      <p>${lierPonctuation(aSixHeures())}</p>
     </section>
 
-    <section aria-labelledby="calcul-compte">
-      <h2 id="calcul-compte">Le compte</h2>
-      <p>Le compteur additionne ce que ton installation rapporte et retire ce qu’elle coûte.</p>
-      <p class="calcul-formule"><span>facture évitée</span> <span><b>+</b> vente du surplus</span> <span><b>−</b> achats</span></p>
-      <p>La <strong>facture évitée</strong>, c’est la différence avec la même maison sans panneaux. Dans cette maison, les appareils tournent la nuit, quand le courant est moins cher.</p>
-      <p>Le <strong>kWh</strong> est l’unité d’énergie de ta facture. Le <strong>kWc</strong> mesure la taille des panneaux : ici, deux panneaux font 1 kWc.</p>
-      ${exemple()}
-      <p>Tu démarres avec un panneau et ${entier(DEPART.batterie)}\u00a0kWh de batterie. Ton compte commence donc à −${eurosRonds(DEPART.puissance * DONNEES.coutPanneaux.valeur + DEPART.batterie * DONNEES.coutBatterie.valeur)}.</p>
-      <p>Les achats font descendre le compte tout de suite. Deux panneaux de plus : −${eurosRonds(DONNEES.coutPanneaux.valeur)}. Deux kWh de batterie : −${eurosRonds(2 * DONNEES.coutBatterie.valeur)}. Il faut ensuite des années pour remonter.</p>
-      <p>Un appareil déplacé de la nuit vers midi évite le tarif de nuit, soit ${centimes(DONNEES.prixCreux.valeur)} par kWh. C’est un peu moins que dans l’exemple.</p>
-    </section>
+    <div class="calcul-sections">
+      ${SECTIONS.map((s) => `<details id="calcul-${s.id}"><summary><span><b role="heading" aria-level="2">${s.titre}</b><small>${s.accroche}</small></span></summary><div class="calcul-corps">${lierPonctuation(s.corps())}</div></details>`).join('')}
+    </div>
 
-    <section aria-labelledby="calcul-simple">
-      <h2 id="calcul-simple">Ce que le jeu simplifie</h2>
-      <ol class="calcul-simplifications">
-        ${simplifications().map((s) => `<li><h3>${s.titre}</h3><p>${s.texte}</p><p class="calcul-effet"><strong>Effet :</strong> ${s.effet}</p></li>`).join('')}
-      </ol>
-    </section>
-
-    <section aria-labelledby="calcul-chiffres">
-      <h2 id="calcul-chiffres">Les chiffres</h2>
-      <p>Chaque chiffre dit comment il a été lu. « Lu dans un extrait de recherche » veut dire que le chiffre reste à vérifier sur la page. « Hypothèse » veut dire que c’est un choix du jeu.</p>
-      <p>L’onduleur rend le courant des panneaux utilisable à la maison.</p>
-      ${GROUPES.map((g) => `<h3>${g.titre}</h3><dl class="calcul-chiffres">${g.cles.map(ligneChiffre).join('')}</dl>`).join('')}
-      <h3>Les surprises</h3>
-      <p class="calcul-intro">Ces chiffres n’ont pas de source. Ce sont des choix du jeu.</p>
-      <dl class="calcul-chiffres">${surprises().map((x) => `<div class="calcul-chiffre"><dt><strong>${x.nom}</strong></dt><dd>${x.texte}</dd></div>`).join('')}</dl>
-    </section>
-
-    <section aria-labelledby="calcul-prive">
-      <h2 id="calcul-prive">Ta vie privée</h2>
-      <p>Pas de compte à créer. Le jeu tourne dans ton téléphone et n’envoie rien de ta partie. Un résultat part seulement si tu choisis de le partager.</p>
-    </section>
+    <p class="calcul-avis"><strong>Ce n’est pas un conseil financier.</strong> Avant d’acheter, demande plusieurs devis et un avis indépendant.</p>
+    <p class="calcul-prive">Pas de compte à créer. Le jeu n’envoie rien de ta partie, sauf si tu choisis de partager ton résultat.</p>
   </div>
   <div class="calcul-barre"><button type="button" class="calcul-fermer">Fermer la notice</button></div>`;
 
@@ -205,9 +363,8 @@ export function creerPageCalcul(hote: HTMLElement, fermer: () => void): void {
       return;
     }
     if (e.key !== 'Tab') return;
-    const cibles = [...page.querySelectorAll<HTMLElement>('a[href], button')];
-    const premier = cibles[0]!;
-    const dernier = cibles[cibles.length - 1]!;
+    const premier = page.querySelector<HTMLElement>('summary')!;
+    const dernier = page.querySelector<HTMLElement>('.calcul-fermer')!;
     const actif = document.activeElement;
     if (e.shiftKey && (actif === premier || actif === page || (actif as HTMLElement | null)?.id === 'calcul-titre')) {
       e.preventDefault();

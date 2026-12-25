@@ -2,7 +2,7 @@
 import { DONNEES } from '../donnees';
 import { FOYERS, type Foyer } from './foyers';
 import { dureeBallon, kwhBallon } from './eau';
-import { dansPlages, modulo, NB_PAS, pasDeLHeure, periodeDuPas, PREMIER_PAS } from './horloge';
+import { dansPlages, NB_PAS, pasDeLHeure, periodeDuPas, PREMIER_PAS } from './horloge';
 import { DUREE_MACHINE, DUREE_VOITURE, JOURS, SIMULTANEITE } from './hypotheses';
 import { SOLEIL } from './soleil';
 import type { Appareil, FluxPeriode, FoyerId, Heure, ModeBatterie, Periode, Saison, TotauxEnergie } from './types';
@@ -19,7 +19,9 @@ export function productionDuJour(saison: Saison, puissance: number, facteur: num
   return (puissance * DONNEES.productionAnnuelle.valeur * part * facteur) / JOURS[saison];
 }
 export function repartirProduction(saison: Saison, total: number): Courbe {
-  return Float64Array.from(SOLEIL[saison], (p) => p * total);
+  const c = new Float64Array(NB_PAS), parts = SOLEIL[saison];
+  for (let i = 0; i < NB_PAS; i++) c[i] = parts[i]! * total;
+  return c;
 }
 
 /** kWh et durée (en heures) de chaque appareil. */
@@ -55,7 +57,7 @@ export function consommationDuJour(foyer: FoyerId, saison: Saison, heures: Heure
   const poser = (a: Appareil): void => {
     const { kwh, duree } = appareilDuFoyer(FOYERS[foyer], a, saison);
     const n = Math.round(duree * 2), debut = pasDeLHeure(heures[a]);
-    for (let k = 0; k < n; k++) c[modulo(debut + k)]! += kwh / n;
+    for (let k = 0, i = debut; k < n; k++, i = i + 1 === NB_PAS ? 0 : i + 1) c[i]! += kwh / n;
   };
   poser('machine');
   poser('ballon');
@@ -74,10 +76,13 @@ const RESERVE = new Float64Array(NB_PAS);
 /** Une journée de batterie en partant de ce stock ; rend le stock de fin. */
 function passer(depart: number, creux: Uint8Array, capacite: number, rendement: number): number {
   let stock = depart;
-  for (let k = 0; k < NB_PAS; k++) {
-    const i = (PREMIER_PAS + k) % NB_PAS;
-    const entree = Math.max(0, Math.min(SURPLUS[i]!, (capacite - stock) / rendement));
-    stock = Math.min(capacite, stock + entree * rendement);
+  for (let k = 0, i = PREMIER_PAS; k < NB_PAS; k++, i = i + 1 === NB_PAS ? 0 : i + 1) {
+    const surplus = SURPLUS[i]!;
+    let entree = 0;
+    if (surplus > 0) {
+      entree = Math.max(0, Math.min(surplus, (capacite - stock) / rendement));
+      stock = Math.min(capacite, stock + entree * rendement);
+    }
     const sortie = Math.min(MANQUE[i]!, Math.max(0, stock - (creux[i] ? RESERVE[i]! : 0)));
     stock -= sortie;
     ENTREE[i] = entree;

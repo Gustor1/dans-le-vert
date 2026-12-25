@@ -18,62 +18,108 @@
   margin: 0 auto;
   padding: calc(env(safe-area-inset-top, 0px) + 1.25rem) max(1.25rem, env(safe-area-inset-right, 0px)) 2.5rem max(1.25rem, env(safe-area-inset-left, 0px));
 }
-.calcul h1, .calcul h2, .calcul h3, .calcul-plaque, .calcul-valeur, .calcul-formule, .calcul-addition dd, .calcul-fermer {
+.calcul h1, .calcul h2, .calcul h3, .calcul h4, .calcul summary b, .calcul-plaque, .calcul-valeur, .calcul-formule, .calcul-prix dd, .calcul figcaption, .calcul-fermer {
   font-family: 'Grandstander Variable', 'Grandstander', system-ui, sans-serif;
 }
-.calcul h1, .calcul h2, .calcul h3, .calcul p, .calcul dl, .calcul dd, .calcul ol { margin: 0; padding: 0; }
+.calcul h1, .calcul h2, .calcul h3, .calcul h4, .calcul p, .calcul dl, .calcul dd, .calcul ul, .calcul figure { margin: 0; padding: 0; }
 .calcul p { text-wrap: pretty; }
 .calcul p + p { margin-top: .75rem; }
 
-.calcul-entete { border-bottom: 3px double currentColor; padding-bottom: 1rem; }
-.calcul-plaque { font-weight: 600; font-size: 1rem; color: var(--tuile-texte, #A83A1B); }
+.calcul-entete { padding-bottom: .75rem; }
+.calcul-plaque { font-weight: 600; font-size: 1rem; color: var(--tuile-texte, #9C3416); }
 .calcul h1 { font-size: 2.125rem; line-height: 1.05; font-weight: 800; outline: none; text-wrap: balance; }
-.calcul h2 { font-size: 1.5rem; line-height: 1.15; font-weight: 800; margin-bottom: .75rem; text-wrap: balance; }
-.calcul h3 { font-size: 1.125rem; line-height: 1.25; font-weight: 700; }
-.calcul section { padding-top: 2rem; }
-.calcul section + section { margin-top: 2rem; border-top: 2px solid currentColor; }
-.calcul section.calcul-avis { padding-top: 1.25rem; }
-.calcul-avis h2 { color: var(--tuile-texte, #A83A1B); }
 
+.calcul .calcul-avis { padding: .75rem 0; border-block: 2.5px solid currentColor; }
+.calcul-avis strong { color: var(--tuile-texte, #9C3416); }
 
-.calcul p.calcul-formule { margin: 1rem 0; display: flex; flex-direction: column; font-size: 1.25rem; line-height: 1.4; font-weight: 700; padding-left: 1.75rem; }
+/* les trois questions posées le plus souvent, réponses toujours visibles */
+.calcul-bref { padding: 1.25rem 0 1.5rem; }
+.calcul-bref h2 { font-size: 1.25rem; line-height: 1.2; font-weight: 800; text-wrap: balance; }
+.calcul-bref h2 + p { margin-top: .125rem; }
+.calcul-bref p + h2 { margin-top: 1rem; }
+
+/* les sections repliables, comme les intercalaires d'un carnet */
+.calcul details { border-top: 2.5px solid currentColor; }
+.calcul-sections { border-bottom: 2.5px solid currentColor; margin-bottom: 1.5rem; }
+.calcul summary {
+  display: flex; align-items: center; justify-content: space-between; gap: 1rem;
+  min-height: 4rem; padding: .625rem 0; cursor: pointer; list-style: none; touch-action: manipulation;
+}
+.calcul summary::-webkit-details-marker { display: none; }
+.calcul summary b { display: block; font-size: 1.375rem; line-height: 1.15; font-weight: 800; }
+.calcul summary small { display: block; margin-top: .125rem; font-size: 1rem; line-height: 1.3; }
+.calcul summary::after {
+  content: ''; flex: none; width: .75rem; height: .75rem; margin: -.375rem .375rem 0 0;
+  border: solid currentColor; border-width: 0 3px 3px 0; transform: rotate(45deg); transition: transform .18s ease-out;
+}
+.calcul details[open] > summary::after { transform: translateY(.375rem) rotate(225deg); }
+.calcul .calcul-groupe { border-top-width: 1.5px; }
+.calcul p + .calcul-groupe { margin-top: 1rem; }
+.calcul .calcul-groupe summary { min-height: 3.25rem; }
+.calcul .calcul-groupe summary b { font-size: 1.1875rem; font-weight: 700; }
+.calcul-groupe .calcul-chiffre:last-child { border-bottom: 0; }
+.calcul-corps { padding: .25rem 0 1.75rem; }
+.calcul-corps h3 { margin-top: 1.5rem; margin-bottom: .25rem; font-size: 1.1875rem; line-height: 1.25; font-weight: 700; }
+.calcul-corps > h3:first-child { margin-top: .25rem; }
+.calcul-corps .calcul-date { margin-top: .5rem; font-size: 1rem; line-height: 1.4; }
+.calcul-corps .calcul-date + p { margin-top: 1rem; }
+
+.calcul-points { list-style: none; }
+.calcul-points li { position: relative; padding-left: 1.125rem; }
+.calcul-points li::before { content: ''; position: absolute; left: 0; top: .55em; width: .4375rem; height: .4375rem; background: var(--tuile, #D2502B); }
+.calcul-points li + li { margin-top: .5rem; }
+.calcul p + .calcul-points, .calcul-points + p { margin-top: .75rem; }
+
+.calcul-corps .calcul-prix { margin: .75rem 0; }
+.calcul-prix > div { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; padding: .5rem 0; border-top: 1.5px dotted currentColor; }
+.calcul-prix > div:last-child { border-bottom: 1.5px dotted currentColor; }
+.calcul-prix dd { flex: none; font-size: 1.1875rem; font-weight: 800; white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+/* la journée en créneaux de château : haut = cher, bas = moins cher */
+.calcul-corps .calcul-horaires { margin: 1.25rem -1.25rem; padding: 1rem 1.25rem 1.25rem; background: var(--papier, #F7E3B8); border-block: 2px solid currentColor; }
+.calcul figcaption { font-size: 1.1875rem; line-height: 1.25; font-weight: 700; }
+.calcul-legende { display: flex; flex-direction: column; margin-top: .375rem; }
+.calcul-legende span { display: flex; align-items: center; gap: .5rem; }
+.calcul-legende i { flex: none; align-self: center; width: 1.25rem; border: 2px solid var(--encre, #2A2A3C); }
+.calcul-legende .haut { height: 1.125rem; background: var(--soleil, #F4B32C); }
+.calcul-legende .bas { height: .5rem; background: #C9DDB0; }
+.calcul-foyer { margin-top: 1.25rem; }
+.calcul-foyer h4 { font-size: 1.125rem; line-height: 1.2; font-weight: 800; }
+.calcul-jour + .calcul-jour { margin-top: .75rem; }
+.calcul-jour p { line-height: 1.35; }
+.calcul-barreau { position: relative; height: 2.125rem; margin-top: .25rem; background: var(--soleil, #F4B32C); border: 2px solid var(--encre, #2A2A3C); }
+/* chaque creux efface le haut du bloc, puis pose un bloc bas */
+.calcul-barreau i {
+  position: absolute; top: -2px; bottom: -2px; box-sizing: border-box; display: grid; place-items: end center; padding-bottom: 2px;
+  font: 700 .875rem/1 'Atkinson Hyperlegible', system-ui, sans-serif;
+  background: linear-gradient(var(--papier, #F7E3B8) 0 .8125rem, var(--encre, #2A2A3C) .8125rem calc(.8125rem + 2px), #C9DDB0 calc(.8125rem + 2px) calc(100% - 2px), var(--encre, #2A2A3C) calc(100% - 2px));
+  border-inline: 2px solid var(--encre, #2A2A3C);
+}
+.calcul-barreau .minuit-avant { border-left: 0; }
+.calcul-barreau .minuit-apres { border-right: 0; }
+.calcul-heures { position: relative; height: 1.25rem; font-size: .875rem; line-height: 1.25rem; font-variant-numeric: tabular-nums; }
+.calcul-heures span { position: absolute; transform: translateX(-50%); }
+.calcul-heures span:first-child { transform: none; }
+.calcul-heures span:last-child { transform: translateX(-100%); }
+
+.calcul p.calcul-formule { margin: .25rem 0 1rem; display: flex; flex-direction: column; font-size: 1.25rem; line-height: 1.4; font-weight: 700; padding-left: 1.75rem; }
 .calcul-formule span { position: relative; }
 .calcul-formule b { position: absolute; left: -1.75rem; width: 1.25rem; text-align: left; }
 
-.calcul-exemple {
-  margin: 1.5rem -1.25rem;
-  padding: 1.25rem;
-  background: var(--papier, #F7E3B8);
-}
-.calcul-exemple h3 { margin-bottom: .25rem; }
-.calcul dl.calcul-addition { margin: 1rem 0; }
-.calcul-addition > div { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; padding: .375rem 0; }
-.calcul-addition dd { font-weight: 700; font-size: 1.125rem; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.calcul-addition .calcul-total { border-top: 2px solid currentColor; font-weight: 700; }
-.calcul-total dd { color: var(--sapin, #1E6F4C); font-size: 1.375rem; }
-
-.calcul-simplifications { list-style: none; counter-reset: s; }
-.calcul-simplifications li { counter-increment: s; position: relative; padding-left: 2.25rem; }
-.calcul-simplifications li + li { margin-top: 1.5rem; }
-.calcul-simplifications li::before {
-  content: counter(s) '.';
-  position: absolute;
-  left: 0;
-  top: 0;
-  font: 800 1.125rem/1.25 'Grandstander Variable', 'Grandstander', system-ui, sans-serif;
-}
-.calcul .calcul-simplifications p { margin-top: .25rem; }
-
-.calcul #calcul-chiffres ~ h3 { margin-top: 2rem; padding-bottom: .5rem; border-bottom: 2px solid currentColor; }
-.calcul p.calcul-intro { margin-top: .75rem; }
-.calcul-chiffre { padding: .875rem 0; border-bottom: 1px dotted currentColor; }
+.calcul-chiffre { padding: .75rem 0; border-bottom: 1.5px dotted currentColor; }
 .calcul-chiffre dt { line-height: 1.35; }
-.calcul-valeur { font-size: 1.375rem; line-height: 1.3; font-weight: 700; font-variant-numeric: tabular-nums; }
-.calcul dd.calcul-source { margin-top: .25rem; font-size: .9375rem; line-height: 1.45; overflow-wrap: anywhere; }
-.calcul-lecture { display: block; }
-.calcul-lecture[data-lecture='hypothese'] { font-weight: 700; }
+.calcul-chiffre dt small { font-size: 1rem; }
+.calcul-valeur { font-size: 1.3125rem; line-height: 1.3; font-weight: 700; font-variant-numeric: tabular-nums; }
+.calcul dd.calcul-source { margin-top: .25rem; font-size: 1rem; line-height: 1.45; overflow-wrap: anywhere; }
+.calcul-lecture { display: inline-block; padding: .0625rem .375rem 0; border: 1.5px solid currentColor; border-radius: .25rem; font-size: .9375rem; line-height: 1.3; font-weight: 700; white-space: nowrap; }
+.calcul-lecture[data-lecture='directe'] { background: var(--sapin, #1E6F4C); border-color: var(--sapin, #1E6F4C); color: var(--creme, #FFF4DC); }
+.calcul-lecture[data-lecture='extrait'] { border-style: dashed; }
+.calcul-lecture[data-lecture='hypothese'] { background: var(--soleil, #F4B32C); }
+.calcul .calcul-prive { margin-top: 1rem; }
+
 .calcul a { color: inherit; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: .2em; }
-.calcul a:focus-visible, .calcul-fermer:focus-visible { outline: 3px solid var(--nuit, #26355C); outline-offset: 3px; border-radius: 2px; }
+.calcul :is(a, summary, .calcul-fermer):focus-visible { outline: 3px solid var(--nuit, #26355C); outline-offset: 3px; border-radius: 2px; }
+@media (prefers-reduced-motion: reduce) { .calcul summary::after { transition: none; } }
 
 .calcul-barre {
   position: sticky;

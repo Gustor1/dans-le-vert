@@ -1,7 +1,7 @@
 // Partage du résultat. Tout se passe sur l'appareil : rien n'est envoyé à un serveur par le jeu.
 import type { Etat } from '../moteur/types';
 import { dessinerAffiche } from './affiche';
-import { textePartage } from './texte';
+import { ADRESSE, textePartage } from './texte';
 
 export type IssuePartage = 'partage' | 'copie' | 'annule';
 
@@ -11,13 +11,13 @@ const ATTENTE_IMAGE_MS = 700;
 interface Preparation { cle: string; fichier: File | null; promesse: Promise<File | null> }
 let preparation: Preparation | null = null;
 
-const cleDe = (e: Etat): string => `${e.graine}:${e.tour}:${e.compte}`;
+const cleDe = (e: Etat): string => `${e.foyer}:${e.graine}:${e.tour}:${e.compte}`;
 
 function lancerPreparation(etat: Etat): Preparation {
   const cle = cleDe(etat);
   if (preparation?.cle === cle) return preparation;
   const p: Preparation = { cle, fichier: null, promesse: Promise.resolve(null) };
-  p.promesse = dessinerAffiche(etat, location.host)
+  p.promesse = dessinerAffiche(etat, ADRESSE.replace('https://', ''))
     .then((image) => {
       p.fichier = new File([image], 'dans-le-vert.png', { type: 'image/png' });
       return p.fichier;
@@ -37,7 +37,7 @@ export async function preparerPartage(etat: Etat): Promise<void> {
 
 /** À appeler directement dans le gestionnaire du bouton, sans `await` avant. */
 export async function partagerResultat(etat: Etat): Promise<IssuePartage> {
-  const texte = textePartage(etat, location.origin);
+  const texte = textePartage(etat);
   if (typeof navigator.share !== 'function') return copier(texte);
 
   const p = lancerPreparation(etat);

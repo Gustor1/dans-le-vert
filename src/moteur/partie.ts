@@ -6,7 +6,7 @@ import { aleaDuTour, facteurMeteo, meteoDuTour } from './alea';
 import { APPAREILS_REFERENCE, compterEuros, factureReference, fraisVente, type Prix } from './economie';
 import { douchesDuJour } from './eau';
 import { consommationDuJour, multiplier, pasCreux, productionDuJour, repartirProduction, simulerJournee, totaliser } from './energie';
-import { CONFORT_EVENEMENT, CONFORT_VERT, MORAL_DEPART, accepter, confortAppareils, empechement, facteurFamille, moralSuivant, penible } from './famille';
+import { CONFORT_EVENEMENT, CONFORT_VERT, MORAL_DEPART, accepter, confort, confortAppareils, empechement, facteurFamille, moralSuivant, penible } from './famille';
 import { heureValide, NB_PAS } from './horloge';
 import { ANNEE_VOITURE, DEPART, JOURS, KWC_PAR_PANNEAU, SURUSURE_USAGE } from './hypotheses';
 import { phraseDuBilan } from './phrases';
@@ -119,7 +119,7 @@ export function jouer(etat: Etat, choix: Choix, options: { phrase?: boolean } = 
     const j = simulerJournee(production, consommation, creux, e.batterie, choix.batterie);
     return { appareils, flux: j.flux, euros: compterEuros(j, saison, reference, prix) };
   };
-  let journee = essayer(e.pilotage ? accepter({ moral: 0, tour, foyer }, APPAREILS_REFERENCE[foyer]) : choix.appareils);
+  let journee = essayer(e.pilotage ? accepter({ moral: 0, tour, foyer }, { ...APPAREILS_REFERENCE[foyer], machine: MACHINE_DEPART[foyer] }) : choix.appareils);
   if (e.pilotage) {
     // Le pilotage connaît la météo réelle : il cherche la meilleure heure, un appareil à la fois, le plus gros d'abord,
     // sans jamais gâcher la vie de la famille.
@@ -129,6 +129,7 @@ export function jouer(etat: Etat, choix: Choix, options: { phrase?: boolean } = 
         for (let i = 0; i < NB_PAS; i++) {
           const h = i / 2;
           if (h === depart[a] || empechement({ moral: 0, foyer }, a, saison, h) || penible(foyer, a, saison, h)) continue;
+          if (a === 'machine' && confort(foyer, a, saison, h) < 0) continue;
           const essai = essayer({ ...depart, [a]: h });
           if (essai.euros.gain > journee.euros.gain + 1e-9) journee = essai;
         }

@@ -3,6 +3,10 @@ import { DONNEES } from '../donnees';
 import { BATTERIE_MAX, KWC_PAR_PANNEAU, LIMITE_DETTE, PAS_BATTERIE, PAS_PANNEAU, PUISSANCE_MAX } from './hypotheses';
 import type { Achat, Etat, OffreAchat } from './types';
 
+const NB_TOURS = 40;
+/** À partir de l'année 13, le temps qui reste devient la vraie question. */
+const TARD = 24;
+
 export const COUT_ACHAT: Record<Achat, number> = {
   panneau: PAS_PANNEAU * DONNEES.coutPanneaux.valeur,
   batterie: PAS_BATTERIE * DONNEES.coutBatterie.valeur,
@@ -20,15 +24,38 @@ export function raisonRefus(etat: Etat, achat: Achat): string | null {
   return null;
 }
 
+const LE: Record<Achat, string> = { panneau: 'les', batterie: 'la', pilotage: 'le' };
+
+/** Une ligne vraie et utile à ce moment de la partie, tirée de faits : jamais le conseil lui-même. */
+function detail(etat: Etat, achat: Achat): string {
+  if (etat.tour >= TARD) {
+    const reste = NB_TOURS - etat.tour;
+    if (reste <= 1) return `Il reste une saison pour ${LE[achat]} rembourser.`;
+    const ans = Math.ceil(reste / 2);
+    return `Il reste ${ans}\u00a0an${ans > 1 ? 's' : ''} pour ${LE[achat]} rembourser.`;
+  }
+  const ete = [...etat.historique].reverse().find((b) => b.saison === 'ete')?.jour;
+  if (achat === 'pilotage') {
+    return etat.voiture ? 'Choisit les heures : machine, eau chaude et voiture.' : 'Choisit les heures de la machine et de l\'eau chaude.';
+  }
+  if (achat === 'batterie') {
+    if (!ete || ete.vendue < 0.5) return ete ? 'L\'été dernier, presque tout ton soleil a déjà servi.' : 'Garde le surplus de la journée pour le soir.';
+    const kwh = (ete.vendue < 10 ? ete.vendue.toFixed(1).replace('.0', '') : String(Math.round(ete.vendue))).replace('.', ',');
+    return `L'été dernier, ${kwh}\u00a0kWh par jour partaient au réseau.`;
+  }
+  const part = ete && ete.produite > 0 ? ete.vendue / ete.produite : 0;
+  return part >= 0.4 ? `L'été dernier, ${Math.round(part * 100)}\u00a0% de ton soleil a été vendu.` : 'Plus de courant en journée, surtout en été.';
+}
+
 export function offres(etat: Etat): OffreAchat[] {
-  const offre = (achat: Achat, titre: string, detail: string): OffreAchat => {
+  const offre = (achat: Achat, titre: string): OffreAchat => {
     const raison = raisonRefus(etat, achat);
-    return { achat, titre, detail, cout: COUT_ACHAT[achat], possible: raison === null, raison };
+    return { achat, titre, detail: detail(etat, achat), cout: COUT_ACHAT[achat], possible: raison === null, raison };
   };
   return [
-    offre('panneau', `${PAS_PANNEAU / KWC_PAR_PANNEAU} panneaux`, 'Plus de courant en journée, surtout en été.'),
-    offre('batterie', `Batterie + ${PAS_BATTERIE} kWh`, 'Garde le surplus de midi pour le soir.'),
-    offre('pilotage', 'Pilotage automatique', 'Lance les appareils au meilleur moment.'),
+    offre('panneau', `${PAS_PANNEAU / KWC_PAR_PANNEAU} panneaux`),
+    offre('batterie', `Batterie + ${PAS_BATTERIE} kWh`),
+    offre('pilotage', 'Pilotage automatique'),
   ];
 }
 

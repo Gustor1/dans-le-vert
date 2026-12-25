@@ -58,6 +58,10 @@ export function verdict(r: Resume, graine: number): string {
   const autre = Math.abs(Math.trunc(graine)) % 2 === 1;
   const fois = (k: number) => (k === 1 ? 'une fois' : `${k}${ESP}fois`);
 
+  if (Math.abs(ecart) < 1) return `Tu fais exactement aussi bien que notre bonne stratégie, avec la même météo.`;
+  if (r.final < 0 && ecart < 0) {
+    return `Partie difficile : notre bonne stratégie finit encore plus bas que toi, de ${euros(ecart)}.`;
+  }
   if (r.final >= 0) {
     if (ecart <= 0) {
       return autre

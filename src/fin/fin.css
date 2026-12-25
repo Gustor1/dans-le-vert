@@ -9,7 +9,7 @@
   font: 17px/1.45 'Atkinson Hyperlegible', system-ui, sans-serif;
 }
 .fin *, .fin *::before, .fin *::after { box-sizing: border-box; }
-.fin :is(p, h1, h2, h3, ol) { margin: 0; padding: 0; }
+.fin :is(p, h1, h2, h3, ol, dl, dd) { margin: 0; padding: 0; }
 .fin :is(h1, h2, h3) { font-family: var(--fin-titres); line-height: 1.15; text-wrap: balance; }
 .fin :focus-visible { outline: 3px solid var(--fin-nuit); outline-offset: 3px; }
 .fin .fin-cache { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -17,7 +17,8 @@
 /* affiche et compteur */
 .fin-tete { position: relative; padding: calc(env(safe-area-inset-top) + 18px) 16px 0; }
 .fin-decor { position: absolute; inset: 0 0 74px; width: 100%; height: calc(100% - 74px); }
-.fin .fin-titre { position: relative; font-size: 30px; font-weight: 800; max-width: 6.5em; min-height: 124px; outline: none; }
+.fin .fin-titre { position: relative; font-size: 30px; font-weight: 800; max-width: 6.5em; outline: none; }
+.fin .fin-chez { position: relative; max-width: 10.5em; min-height: 58px; margin-bottom: 10px; padding-top: 4px; font: 700 19px/1.2 var(--fin-titres); text-wrap: balance; }
 .fin-compteur {
   position: relative; padding: 14px 12px 10px; border: 4px solid var(--fin-encre); border-radius: 14px;
   background: #FFFBEF; box-shadow: inset 0 0 0 4px #FFFBEF, inset 0 0 0 6px var(--etat);
@@ -42,7 +43,12 @@
 
 .fin-mot { padding: 20px 20px 0; }
 .fin .fin-verdict { font: 700 21px/1.28 var(--fin-titres); text-wrap: pretty; }
-.fin .fin-passage-texte { margin-top: 10px; }
+.fin .fin-faits { display: grid; grid-template-columns: 1fr 1fr; margin-top: 18px; border-block: 2px dashed #2A2A3C66; }
+.fin-faits > div { padding: 12px 0; }
+.fin-faits > div + div { padding-left: 16px; border-left: 2px dashed #2A2A3C66; }
+.fin-faits dt { font-size: 15px; line-height: 1.3; }
+.fin .fin-fait { font: 800 22px/1.2 var(--fin-titres); }
+.fin .fin-suite { font-size: 15px; line-height: 1.3; }
 
 /* courbe */
 .fin-courbe { padding-top: 28px; }
@@ -89,6 +95,7 @@
 .fin-legende-item { display: inline-flex; align-items: center; gap: 6px; }
 .fin-legende svg { width: 22px; height: 22px; }
 
+.fin .fin-cle { padding: 8px 20px 0; font-size: 15px; text-wrap: pretty; }
 .fin-chiffres { padding: 4px 20px 0; font-size: 16px; }
 .fin-chiffres summary { min-height: 44px; padding: 10px 0; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
 .fin-chiffres table { width: 100%; border-collapse: collapse; font-size: 15px; font-variant-numeric: tabular-nums; }
@@ -106,18 +113,35 @@
 .fin-gain .fin-effet { color: var(--fin-sapin-texte); }
 .fin-perte .fin-effet { color: var(--fin-tuile-texte); }
 .fin-decisions h3 { margin-top: 4px; font-size: 19px; font-weight: 700; }
-.fin .fin-quand { margin-bottom: 4px; font-size: 15px; }
+.fin .fin-quand { font-size: 15px; }
+.fin-decisions h3 + p, .fin-quand + p { text-wrap: pretty; }
+.fin-decisions li p:last-child { padding-top: 4px; }
 .fin .fin-note { padding: 16px 20px; font-size: 15px; }
+
+/* autres familles */
+.fin-autres { padding: 26px 20px 4px; }
+.fin-autres h2 { font-size: 22px; font-weight: 800; }
+.fin .fin-autres p { margin-top: 12px; text-wrap: pretty; }
+.fin-autres .fin-bouton { width: 100%; margin-top: 18px; }
+
+/* attente */
+.fin-attente { align-items: center; justify-content: center; gap: 22px; }
+.fin-attente p { font: 800 24px/1.2 var(--fin-titres); }
+.fin-disque { width: 150px; height: 26px; overflow: hidden; border: 4px solid var(--fin-encre); border-radius: 13px; background: #FFFBEF; }
+.fin-disque span { display: block; width: 26px; height: 100%; background: var(--fin-tuile); animation: fin-tourne 1.1s linear infinite; }
+@keyframes fin-tourne { from { transform: translateX(-26px); } to { transform: translateX(150px); } }
 
 /* actions, sous le pouce */
 .fin-actions {
-  position: sticky; bottom: 0; z-index: 2; margin-top: auto; display: flex; gap: 12px;
+  position: sticky; bottom: 0; z-index: 2; margin-top: auto; display: flex; flex-wrap: wrap; gap: 12px;
   padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); background: var(--fin-creme); border-top: 3px solid var(--fin-encre);
 }
 .fin-bouton {
   min-height: 54px; padding: 4px 16px 0; border: 3px solid var(--fin-encre); border-radius: 12px; cursor: pointer;
   font: 800 20px/1 var(--fin-titres); color: var(--fin-encre); background: var(--fin-creme); touch-action: manipulation;
 }
+.fin .fin-info { flex: 1 0 100%; text-align: center; font-weight: 700; }
+.fin .fin-info:empty { display: none; }
 .fin-rejouer { flex: 1; background: var(--fin-soleil); box-shadow: 0 4px 0 var(--fin-encre); }
 .fin-bouton:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--fin-encre); }
 @media (prefers-reduced-motion: reduce) { .fin *, .fin *::before { animation: none !important; } }

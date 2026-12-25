@@ -50,7 +50,7 @@ export async function dessinerAffiche(etat: Etat, adresse: string): Promise<Blob
   paysage(c, comptes, sol, y, etat);
   c.restore();
 
-  titre(c);
+  titre(c, r);
   compteur(c, r);
   bandeau(c, adresse);
   grain(c);
@@ -257,14 +257,14 @@ function maison(c: Ctx, x: number, sol: number, etat: Etat): void {
   }
 }
 
-function titre(c: Ctx): void {
+function titre(c: Ctx, r: Resultat): void {
   c.textAlign = 'left';
   c.textBaseline = 'alphabetic';
   c.fillStyle = C.nuit;
   c.font = `900 146px ${TITRE}`;
   c.fillText('Dans le vert', 84, 206);
   c.font = `700 37px ${TEXTE}`;
-  c.fillText('Un toit, des panneaux, 20 ans.', 90, 268);
+  c.fillText(`20 ans chez ${r.chez}.`, 90, 268);
 }
 
 /** Le vieux compteur : cadre émaillé, un rouleau par chiffre, signe sur le premier. */

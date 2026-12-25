@@ -1,41 +1,51 @@
 // UNE phrase par bilan, tirée des choix du joueur.
 // Le poids d'une cause est en euros : la même journée est recalculée avec un autre choix, et on compare.
 // Une phrase n'est proposée que si les flux (kWh) la prouvent.
-import type { Achat, Appareil, Bilan, Choix, Creneau, Etat, FluxPeriode, Meteo, ModeBatterie, Periode } from './types';
+import type { Achat, Appareil, Bilan, Douche, Etat, FluxPeriode, Heure, Meteo, ModeBatterie, Periode, Plage, Saison } from './types';
 import { effetEvenement } from '../evenements/index';
+import { douchesDuJour } from './eau';
 import { compterEuros, factureReference, type Prix } from './economie';
-import { consommationDuJour, PERIODE_DU_CRENEAU, simulerJournee, type ParPeriode } from './energie';
-import { facteurFamille, humeur, penible } from './famille';
-import { EFFET_METEO, JOURS_PAR_TOUR, PAS_BATTERIE } from './hypotheses';
+import { appareilDuFoyer, consommationDuJour, pasCreux, repartirProduction, simulerJournee, type Courbe } from './energie';
+import { bruit, empechement, facteurFamille, humeur, penible } from './famille';
+import { FOYERS, type Foyer } from './foyers';
+import { dansPlage, dansPlages, direHeure, modulo, pasDeLHeure, recouvrement } from './horloge';
+import { EFFET_METEO, JOURS, PAS_BATTERIE, SIMULTANEITE } from './hypotheses';
 
 type BilanSansPhrase = Omit<Bilan, 'phrase'>;
-type Heures = Choix['appareils'];
+type Heures = Record<Appareil, Heure>;
 interface Cause {
-  /** € du semestre */
+  /** € de la saison */
   poids: number;
   variantes: string[];
-  /** Un choix qui a coûté de l'argent : jamais écarté au profit d'une remarque mineure. */
+  /** Un choix qui a coûté de l'argent : il s'efface moins vite quand il se répète. */
   regret?: boolean;
   /** Au plus `max` phrases de cette famille par partie. */
   limite?: { famille: RegExp; max: number };
 }
 
 export const LONGUEUR_MAX = 130;
+/** Une phrase ne revient jamais avant ce nombre de tours. */
+export const TOURS_SANS_REPETER = 4;
 /** En dessous, un flux (kWh par jour) est trop petit pour qu'on en parle. */
 const SEUIL = 0.2;
+/** En dessous, une différence (€ sur la saison) ne vaut pas un conseil. */
+const EUROS_MIN = 3;
 /** Un bon choix compte moins qu'un choix à améliorer, une remarque générale encore moins. */
 const PART_BON_CHOIX = 0.25;
 const PART_REMARQUE = 0.05;
 /** Un événement vient d'être tranché par le joueur : on en parle, sauf si autre chose a coûté nettement plus. */
 const POIDS_EVENEMENT = 15;
+/** Ce que « pèse » une nuit ou une douche gâchée, en face des euros. */
+const POIDS_VIE = { reveil: 14, coucher: 5, froide: 24, tiede: 11 } as const;
+/** L'heure à laquelle on compare un bon choix : on rentre à la maison et on lance tout. */
+const HEURE_DU_RETOUR = 18;
 const RANG: Record<Meteo, number> = { gris: 0, nuages: 1, soleil: 2 };
+const RANG_EAU: Record<Douche['eau'], number> = { froide: 0, tiede: 1, chaude: 2 };
 const APPAREILS: readonly Appareil[] = ['machine', 'ballon', 'voiture'];
-const CRENEAUX: readonly Creneau[] = ['soir', 'midi', 'matin'];
-const QUAND: Record<Creneau, string> = { matin: 'le matin', midi: 'à midi', soir: 'la nuit' };
-const NOM: Record<Appareil, { sujet: string; objet: string; court: string; fait: string }> = {
-  machine: { sujet: 'Ta machine', objet: 'ta machine', court: 'machine', fait: 'a tourné' },
-  ballon: { sujet: 'Ton chauffe-eau', objet: 'ton chauffe-eau', court: 'chauffe-eau', fait: 'a chauffé' },
-  voiture: { sujet: 'Ta voiture', objet: 'ta voiture', court: 'voiture', fait: "s'est rechargée" },
+const NOM: Record<Appareil, { sujet: string; objet: string; court: string; depart: string; fait: string; pronom: string }> = {
+  machine: { sujet: 'Ta machine', objet: 'ta machine', court: 'machine', depart: 'est partie', fait: 'a tourné', pronom: 'elle' },
+  ballon: { sujet: 'Ton chauffe-eau', objet: 'ton chauffe-eau', court: 'chauffe-eau', depart: "s'est lancé", fait: 'a chauffé', pronom: 'il' },
+  voiture: { sujet: 'Ta voiture', objet: 'ta voiture', court: 'voiture', depart: "s'est mise à charger", fait: 'a chargé', pronom: 'elle' },
 };
 const ACHAT: Record<Achat, { sujet: string; coute: string; replonge: string; travail: string }> = {
   panneau: { sujet: 'Tes nouveaux panneaux', coute: 'coûtent', replonge: 'te replongent', travail: 'leur' },
@@ -50,45 +60,48 @@ const centimes = (prix: number): string => {
   return c < 1 ? "moins d'un centime" : c === 1 ? '1 centime' : `${c} centimes`;
 };
 const majuscule = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
+const liste = (noms: string[]): string => (noms.length < 2 ? noms.join('') : `${noms.slice(0, -1).join(', ')} et ${noms[noms.length - 1]}`);
+const cette = (s: Saison): string => (s === 'ete' ? 'cet été' : 'cet hiver');
+const direPlages = (l: readonly Plage[]): string => l.map((p) => `de ${direHeure(p.debut)} à ${direHeure(p.fin)}`).join(' et ');
+const de = (qui: string): string => (/^[AEIOUYÉÈ]/.test(qui) ? `d'${qui}` : `de ${qui}`);
+const flux = (b: BilanSansPhrase, periode: Periode): FluxPeriode => b.flux.find((f) => f.periode === periode)!;
+const part = (j: Bilan['jour']): number => (j.consommee > 0 ? Math.round((100 * j.solaireUtilisee) / j.consommee) : 0);
 
 export function phraseDuBilan(b: BilanSansPhrase, avant: Etat): string {
   const m = creerMonde(b, avant);
   const passees = avant.historique.map(empreinteDuBilan);
-  return choisir(causesMajeures(b, avant, m), b.annee, passees)
-    ?? choisir(premiersTours(b, avant, m), b.annee, passees)
+  const apprendre = b.tour < 2 && !m.automatique && !avant.evenement;
+  // Les deux premiers tours : un seul appareil à régler, la phrase ne parle que de lui.
+  const lecon = (): string | null => (apprendre ? choisir(causesAppareils(b, m, [b.tour === 0 ? 'machine' : 'ballon'], true), b.annee, passees) : null);
+  return (b.tour === 0 ? lecon() : null)
+    ?? choisir(causesMajeures(b, avant, m), b.annee, passees)
+    ?? lecon()
     ?? choisir([...causesEvenement(b, avant, m), ...causesDuJour(b, avant, m)], b.annee, passees)
-    ?? finir(`Ta maison a acheté ${kwh(b.jour.achetee)} par jour au réseau`);
+    ?? finir(`Ta maison a acheté ${kwh(b.jour.achetee)} par jour au réseau ${cette(b.saison)}`);
 }
 
-/** La cause la plus lourde en euros, sauf si elle vient d'être dite et qu'une autre compte aussi. */
+/** La cause la plus lourde en euros, moins ce qui a déjà été dit. Jamais une phrase dite dans les derniers tours. */
 function choisir(causes: Cause[], annee: number, passees: string[]): string | null {
-  const triees = causes
-    .map((c) => {
-      const variantes = c.variantes.map(finir).filter((v) => v.length <= LONGUEUR_MAX);
-      if (c.limite && passees.filter((p) => c.limite!.famille.test(p)).length >= c.limite.max) return { ...c, variantes: [] };
-      const empreintes = variantes.map(empreinte);
-      const dites = c.regret ? 0 : passees.filter((p) => empreintes.includes(p)).length;
-      return { ...c, variantes, poids: c.poids / (1 + dites / 2) };
-    })
-    .filter((c) => c.poids > 0 && c.variantes.length > 0)
-    .sort((x, y) => y.poids - x.poids);
-  const premiere = triees[0];
-  if (!premiere) return null;
-  const plancher = premiere.poids * (premiere.regret ? 0.4 : 0.05);
-  let ancienne = { texte: premiere.variantes[0]!, vue: Infinity };
-  for (const c of triees) {
-    if (c.poids < plancher) break;
-    for (let i = 0; i < c.variantes.length; i++) {
-      const texte = c.variantes[(annee - 1 + i) % c.variantes.length]!;
-      const vue = passees.lastIndexOf(empreinte(texte));
-      if (vue < passees.length - 4 || vue < 0) return texte;
-      if (vue < ancienne.vue) ancienne = { texte, vue };
+  const recentes = passees.slice(-TOURS_SANS_REPETER);
+  let meilleur: { poids: number; textes: string[] } | null = null;
+  for (const c of causes) {
+    if (c.limite && passees.filter((p) => c.limite!.famille.test(p)).length >= c.limite.max) continue;
+    const textes = c.variantes.map(finir).filter((v) => v.length <= LONGUEUR_MAX);
+    const empreintes = textes.map(empreinte);
+    const dites = (c.regret ? passees.slice(-8) : passees).filter((p) => empreintes.includes(p)).length;
+    const poids = c.poids / (1 + dites * (c.regret ? 0.5 : 0.7));
+    const neufs = textes.filter((_, i) => !recentes.includes(empreintes[i]!));
+    if (poids > 0 && neufs.length > 0 && poids > (meilleur?.poids ?? 0)) {
+      // D'abord celles que le joueur n'a jamais lues.
+      const inedits = neufs.filter((t) => !passees.includes(empreinte(t)));
+      meilleur = { poids, textes: inedits.length > 0 ? inedits : neufs };
     }
   }
-  return ancienne.texte; // tout a été dit récemment : on reprend la plus ancienne
+  return meilleur ? meilleur.textes[(annee - 1) % meilleur.textes.length]! : null;
 }
 
-const empreinte = (s: string): string => (s ?? '').replace(/[\d\u202f,]+/g, '#');
+/** Deux phrases qui ne diffèrent que par leurs nombres et leurs heures sont la même phrase. */
+const empreinte = (s: string): string => (s ?? '').replace(/minuit|\d+\u00a0h(\u00a0\d\d)?/g, '#h').replace(/[\d\u202f,]+/g, '#');
 /** L'historique est relu à chaque tour, et des milliers de fois quand on cherche la bonne stratégie. */
 const memoire = new WeakMap<Bilan, string>();
 function empreinteDuBilan(h: Bilan): string {
@@ -101,20 +114,31 @@ const finir = (s: string): string => `${s}.`.replace(/ ([:€»%])/g, '\u00a0$1'
 
 // ---------------------------------------------------------------- la même journée, avec d'autres choix
 
-interface Variation { heures?: Heures; mode?: ModeBatterie; soir?: number; soleil?: number }
+interface Variation { heures?: Partial<Heures>; mode?: ModeBatterie; soir?: number; soleil?: number }
+interface Essai { gain: number; vendu: number; achete: number; achatPlein: number; stocke: number }
 interface Monde {
+  f: Foyer;
+  saison: Saison;
   capacite: number;
   prix: Prix;
-  /** Heures réelles des appareils (celles du pilotage s'il y en a un). null : introuvables dans les flux. */
-  heures: Heures | null;
+  /** Heures réelles des appareils : celles du joueur, ou celles du pilotage. */
+  heures: Heures;
   automatique: boolean;
-  facteurSoir: number;
-  /** Gain du semestre si un choix avait été différent. */
-  gain(v?: Variation): number;
-  avecHeure(a: Appareil[], c: Creneau): Heures;
+  production: Courbe;
+  plages: readonly Plage[];
+  presents: Appareil[];
+  /** La journée si un choix avait été différent. */
+  essai(v?: Variation): Essai;
+  duree(a: Appareil): number;
+  /** Heures creuses pendant que l'appareil tourne. */
+  creuses(a: Appareil, h: Heure): number;
+  /** Part de la consommation de la maison venue directement du soleil pendant que l'appareil tourne. */
+  partSoleil(a: Appareil, h: Heure): number;
 }
 
 function creerMonde(b: BilanSansPhrase, avant: Etat): Monde {
+  const { foyer, saison, heures } = b;
+  const f = FOYERS[foyer];
   const effet = effetEvenement(avant, b.choix.evenement ?? '');
   const facteurSoir = effet.facteurConsoSoir * facteurFamille(avant.moral);
   const prix: Prix = {
@@ -122,33 +146,65 @@ function creerMonde(b: BilanSansPhrase, avant: Etat): Monde {
   };
   const capacite = (effet.batterieRemplacee ? avant.batterieNeuve : avant.batterie * effet.facteurBatterie)
     + (b.choix.achat === 'batterie' ? PAS_BATTERIE : 0);
-  const automatique = avant.pilotage || b.choix.achat === 'pilotage';
-  const heures = automatique ? heuresReelles(b, avant.voiture, facteurSoir) : b.choix.appareils;
-  const reelles = heures ?? b.choix.appareils;
-  const reference = factureReference(b.saison, avant.voiture, prix);
+  const creux = pasCreux(foyer, saison);
+  const plages = f.heuresCreuses[saison];
+  const production = repartirProduction(saison, b.jour.produite);
+  const reference = factureReference(foyer, saison, avant.voiture, prix);
+  const deja = new Map<string, Essai>();
+  const duree = (a: Appareil): number => appareilDuFoyer(f, a, saison).duree;
   return {
-    capacite, prix, heures, automatique, facteurSoir,
-    gain(v = {}) {
-      const conso = consommationDuJour(b.saison, v.heures ?? reelles, avant.voiture, v.soir ?? facteurSoir);
-      const production = Object.fromEntries(b.flux.map((f) => [f.periode, f.production * (v.soleil ?? 1)])) as ParPeriode;
-      return compterEuros(simulerJournee(production, conso, capacite, v.mode ?? b.choix.batterie), reference, prix).gain;
+    f, saison, capacite, prix, heures, production, plages, duree,
+    automatique: avant.pilotage || b.choix.achat === 'pilotage',
+    presents: APPAREILS.filter((a) => a !== 'voiture' || avant.voiture),
+    essai(v = {}) {
+      const h = { ...heures, ...v.heures };
+      const mode = v.mode ?? b.choix.batterie;
+      const cle = `${h.machine}|${h.ballon}|${h.voiture}|${mode}|${v.soir ?? ''}|${v.soleil ?? ''}`;
+      let r = deja.get(cle);
+      if (!r) {
+        const prod = v.soleil === undefined ? production : repartirProduction(saison, b.jour.produite * v.soleil);
+        const j = simulerJournee(prod, consommationDuJour(foyer, saison, h, avant.voiture, v.soir ?? facteurSoir), creux, capacite, mode);
+        r = {
+          gain: compterEuros(j, saison, reference, prix).gain, vendu: j.vendu, achete: j.achatPlein + j.achatCreux, achatPlein: j.achatPlein,
+          stocke: j.flux.reduce((n, x) => n + x.panneauxVersBatterie, 0),
+        };
+        deja.set(cle, r);
+      }
+      return r;
     },
-    avecHeure(apps, c) {
-      const h = { ...reelles };
-      for (const a of apps) h[a] = c;
-      return h;
+    creuses: (a, h) => recouvrement(h, duree(a), plages),
+    partSoleil(a, h) {
+      const conso = consommationDuJour(foyer, saison, { ...heures, [a]: h }, avant.voiture, facteurSoir);
+      let direct = 0, total = 0;
+      for (const i of pasDe(h, duree(a))) { direct += SIMULTANEITE * Math.min(production[i]!, conso[i]!); total += conso[i]!; }
+      return direct / total;
     },
   };
 }
 
-/** Avec le pilotage, l'heure demandée n'est plus l'heure réelle : on la retrouve dans la consommation. */
-function heuresReelles(b: BilanSansPhrase, voiture: boolean, soir: number): Heures | null {
-  for (const machine of CRENEAUX) for (const ballon of CRENEAUX) for (const v of voiture ? CRENEAUX : [b.choix.appareils.voiture]) {
-    const h = { machine, ballon, voiture: v };
-    const c = consommationDuJour(b.saison, h, voiture, soir);
-    if (b.flux.every((f) => Math.abs(f.consommation - c[f.periode]) < 1e-6)) return h;
+const pasDe = (h: Heure, duree: number): number[] => Array.from({ length: Math.round(duree * 2) }, (_, k) => modulo(pasDeLHeure(h) + k));
+const ecartHoraire = (x: Heure, y: Heure): number => { const d = Math.abs(x - y); return Math.min(d, 24 - d); };
+/** Vrai si personne ne dort pendant que la machine tourne. */
+const calme = (f: Foyer, h: Heure): boolean => bruit(f.id, h).length === 0;
+
+/** Les douches qui seraient moins chaudes si l'eau chauffait à `h`. */
+const eauPerdue = (m: Monde, douches: Douche[], h: Heure): Douche[] =>
+  douchesDuJour(m.f.id, m.saison, h).filter((d, i) => RANG_EAU[d.eau] < RANG_EAU[douches[i]!.eau]);
+
+/**
+ * La meilleure heure ronde, parmi celles que `ok` accepte : à peu de chose près la plus rentable, et la plus proche de l'heure choisie.
+ * Jamais une heure impossible, jamais une heure qui gâche la vie de la famille.
+ */
+function meilleureHeure(m: Monde, a: Appareil, ok: (h: Heure) => boolean = () => true): { h: Heure; gain: number } | null {
+  const essais: { h: Heure; gain: number }[] = [];
+  for (let h = 0; h < 24; h++) {
+    if (empechement({ moral: 0, foyer: m.f.id }, a, m.saison, h) || penible(m.f.id, a, m.saison, h) || (a === 'machine' && !calme(m.f, h)) || !ok(h)) continue;
+    essais.push({ h, gain: m.essai({ heures: { [a]: h } }).gain });
   }
-  return null;
+  if (essais.length === 0) return null;
+  const max = Math.max(...essais.map((e) => e.gain));
+  const marge = Math.max(1, 0.05 * (max - m.essai().gain));
+  return essais.filter((e) => e.gain >= max - marge).reduce((x, y) => (ecartHoraire(y.h, m.heures[a]) < ecartHoraire(x.h, m.heures[a]) ? y : x));
 }
 
 // ---------------------------------------------------------------- ce qui passe avant la journée
@@ -156,10 +212,10 @@ function heuresReelles(b: BilanSansPhrase, voiture: boolean, soir: number): Heur
 /** Passage au vert, achat, grosse réparation. */
 function causesMajeures(b: BilanSansPhrase, avant: Etat, m: Monde): Cause[] {
   if (b.passageAuVert && b.compteApres >= 0) {
-    const chezToi = b.gain - b.recetteVente;
+    const chezToi = b.factureSansPanneaux - b.factureReseau;
     const v = ['Te voilà dans le vert : ton installation a remboursé tout ce qu\'elle t\'a coûté'];
     if (chezToi > b.recetteVente && b.recetteVente >= 1) {
-      v.unshift(`Te voilà dans le vert, surtout grâce au soleil utilisé chez toi : ${euros(chezToi)} en six mois, contre ${euros(b.recetteVente)} de vente`);
+      v.unshift(`Te voilà dans le vert, surtout grâce au soleil utilisé chez toi : ${euros(chezToi)} ${cette(b.saison)}, contre ${euros(b.recetteVente)} de vente`);
     }
     return [{ poids: 1, variantes: v }];
   }
@@ -167,7 +223,7 @@ function causesMajeures(b: BilanSansPhrase, avant: Etat, m: Monde): Cause[] {
   const causes: Cause[] = [];
   const coutEvenement = Math.min(b.depense, coutOption(avant, b.choix.evenement));
   const coutAchat = b.choix.achat ? b.depense - coutEvenement : 0;
-  if (b.choix.achat && coutAchat >= 1) causes.push({ poids: coutAchat, variantes: phrasesAchat(b, b.choix.achat, coutAchat, m) });
+  if (b.choix.achat && coutAchat >= 1) causes.push({ poids: coutAchat, variantes: phrasesAchat(b, avant, b.choix.achat, coutAchat, m) });
 
   const prix = euros(coutEvenement);
   if (b.choix.evenement === 'panne-reparer' && coutEvenement >= 1) {
@@ -177,15 +233,17 @@ function causesMajeures(b: BilanSansPhrase, avant: Etat, m: Monde): Cause[] {
   if (b.choix.evenement === 'batterie-remplacer' && coutEvenement >= 1) {
     const reste = 20 - b.annee;
     causes.push({ poids: coutEvenement, variantes: [
-      // Même si TOUT le gain venait de la batterie, le compte n'y serait pas.
-      (2 * reste + 1) * b.gain < coutEvenement
+      (2 * reste + 1) * gainMax(b, avant) < coutEvenement
         ? `Batterie remplacée pour ${prix} : si près de la fin, elle n'aura sans doute pas le temps de rembourser ce prix`
         : `Batterie remplacée pour ${prix} : il te reste ${reste} an${reste > 1 ? 's' : ''} pour qu'elle rembourse ce prix`] });
   }
   return causes;
 }
 
-function phrasesAchat(b: BilanSansPhrase, achat: Achat, cout: number, m: Monde): string[] {
+/** Le meilleur gain des dernières saisons : un été rapporte plus qu'un hiver. */
+const gainMax = (b: BilanSansPhrase, avant: Etat): number => Math.max(b.gain, ...avant.historique.slice(-2).map((h) => h.gain));
+
+function phrasesAchat(b: BilanSansPhrase, avant: Etat, achat: Achat, cout: number, m: Monde): string[] {
   const { sujet, coute, replonge, travail } = ACHAT[achat];
   const prix = euros(cout);
   const debut = b.compteAvant >= 0 && b.compteApres < 0 ? `${sujet} ${replonge} dans le rouge (${prix})` : `${sujet} ${coute} ${prix}`;
@@ -198,13 +256,15 @@ function phrasesAchat(b: BilanSansPhrase, achat: Achat, cout: number, m: Monde):
     return [`${debut} : sur ${kwh(b.jour.produite)} produits par jour, ${kwh(b.jour.vendue)} sont vendus presque rien`];
   }
   if (achat === 'pilotage') {
-    const mieux = b.gain - m.gain({ heures: b.choix.appareils });
-    if (mieux >= 1 && m.heures) return [`${debut}, mais il a déjà choisi de meilleures heures : ${euros(mieux)} de mieux en six mois`];
+    const mieux = m.essai().gain - m.essai({ heures: b.choix.appareils }).gain;
+    if (mieux >= EUROS_MIN) return [`${debut}, mais il a déjà choisi de meilleures heures : ${euros(mieux)} de mieux ${cette(b.saison)}`];
   }
+  // Même si TOUT le gain venait de cet achat, il ne serait pas remboursé avant la fin.
+  if ((2 * (20 - b.annee) + 1) * gainMax(b, avant) < cout) return [`${debut} : si près de la fin, tu n'auras sans doute pas le temps de récupérer ce prix`];
   if (b.compteApres >= 0) return [`${debut}, et tu restes quand même dans le vert`];
   if (b.compteAvant >= 0) return [`${sujet} ${replonge} dans le rouge : ${prix} à rembourser avec les économies des prochaines années`];
   const v = [`${debut} : ton compte descend maintenant, et c'est ${travail} travail des prochaines années qui compte`];
-  if (b.gain >= 1 && b.gain < cout) v.unshift(`${debut}, et ces six mois t'ont rapporté ${euros(b.gain)} : le remboursement prendra du temps`);
+  if (b.gain >= 1 && b.gain < cout) v.unshift(`${debut}, et ton installation t'a rapporté ${euros(b.gain)} ${cette(b.saison)} : le remboursement prendra du temps`);
   return v;
 }
 
@@ -216,10 +276,11 @@ function causesEvenement(b: BilanSansPhrase, avant: Etat, m: Monde): Cause[] {
   const id = b.choix.evenement;
   if (!avant.evenement || !id) return [];
   /** Gain en plus (positif) ou en moins si le joueur avait pris l'autre option, hors prix de l'option. */
-  const autre = (option: string): number => m.gain({ soir: effetEvenement(avant, option).facteurConsoSoir * facteurFamille(avant.moral) }) - m.gain();
+  const autre = (option: string): number => m.essai({ soir: effetEvenement(avant, option).facteurConsoSoir * facteurFamille(avant.moral) }).gain - m.essai().gain;
   const cout = euros(coutOption(avant, id));
   const dire = (poids: number, ...variantes: string[]): Cause[] => [{ poids: Math.max(POIDS_EVENEMENT, poids), variantes }];
   const j = b.jour;
+  const cet = cette(b.saison);
 
   switch (id) {
     case 'canicule-clim': {
@@ -242,15 +303,14 @@ function causesEvenement(b: BilanSansPhrase, avant: Etat, m: Monde): Cause[] {
     case 'gris-rien': {
       const plus = autre('gris-film');
       const film = coutOption(avant, 'gris-film');
-      return dire(plus, plus > film * 1.2
-        ? `Hiver gris : isoler les fenêtres pour ${euros(film)} t'aurait évité environ ${euros(plus)} de courant le soir`
-        : `Hiver gris : tes panneaux n'ont produit que ${kwh(j.produite)} par jour, le réseau a fourni presque tout le reste`);
+      if (plus > film * 1.2) return dire(plus, `Hiver gris : isoler les fenêtres pour ${euros(film)} t'aurait évité environ ${euros(plus)} de courant le soir`);
+      return dire(plus, `Hiver gris : tes panneaux n'ont produit que ${kwh(j.produite)} par jour, le réseau a fourni ${100 - part(j)} % de ton courant`);
     }
     case 'prix-veilles': {
       const evite = -autre('prix-laisser');
       return dire(evite, evite > coutOption(avant, id)
         ? `Le courant augmente : couper les veilles t'a coûté ${cout} et évité environ ${euros(evite)} d'achats`
-        : `Le courant augmente : tes multiprises ont coûté ${cout}, pour environ ${euros(evite)} de courant évité ces six mois`);
+        : `Le courant augmente : tes multiprises ont coûté ${cout}, pour environ ${euros(evite)} de courant évité ${cet}`);
     }
     case 'prix-laisser': {
       const plus = autre('prix-veilles');
@@ -260,15 +320,15 @@ function causesEvenement(b: BilanSansPhrase, avant: Etat, m: Monde): Cause[] {
         : `Le courant augmente : tu en achètes encore ${kwh(j.achetee)} par jour, mais ton soleil t'évite le reste`);
     }
     case 'panne-attendre': {
-      const perdu = m.gain({ soleil: 1 / effetEvenement(avant, id).facteurProduction }) - m.gain();
+      const perdu = m.essai({ soleil: 1 / effetEvenement(avant, id).facteurProduction }).gain - m.essai().gain;
       return dire(perdu,
         `En panne, tes panneaux n'ont produit que ${kwh(j.produite)} par jour : attendre t'a fait perdre environ ${euros(perdu)}`,
-        `Panne pas encore réparée : environ ${euros(perdu)} de soleil perdus ces six mois, à comparer au prix de la réparation`);
+        `Panne pas encore réparée : environ ${euros(perdu)} de soleil perdus ${cet}, à comparer au prix de la réparation`);
     }
     case 'batterie-menager':
       return dire(0, `Tu ménages ta batterie : elle garde ${kwh(m.capacite)} au lieu de ${kwh(avant.batterie)}, mais elle devrait tenir`);
     case 'batterie-garder':
-      return dire(0, 'Tu continues à fond avec ta vieille batterie : rien ne change ces six mois, mais elle peut lâcher');
+      return dire(0, `Tu continues à fond avec ta vieille batterie : rien ne change ${cet}, mais elle peut lâcher`);
     case 'batterie-finir':
       return dire(0, `Ta batterie a lâché : elle ne peut plus garder que ${kwh(m.capacite)}, contre ${kwh(avant.batterieNeuve)} à neuf`);
     default:
@@ -276,321 +336,493 @@ function causesEvenement(b: BilanSansPhrase, avant: Etat, m: Monde): Cause[] {
   }
 }
 
-const part = (j: Bilan['jour']): number => (j.consommee > 0 ? Math.round((100 * j.solaireUtilisee) / j.consommee) : 0);
-
-// ---------------------------------------------------------------- les deux premiers tours : on apprend à jouer
-
-function premiersTours(b: BilanSansPhrase, avant: Etat, m: Monde): Cause[] {
-  if (b.tour > 1 || m.automatique || avant.evenement) return [];
-  const dire = (...variantes: string[]): Cause[] => [{ poids: 1, variantes }];
-  const { machine, ballon } = b.choix.appareils;
-  const midi = flux(b, 'midi'), soir = flux(b, 'soir'), matin = flux(b, 'matin');
-  const ecart = (v: Variation): number => m.gain(v) - m.gain();
-
-  if (b.tour === 0) {
-    // Seule la machine est proposée : ne parler que d'elle (et de la batterie qui aide toute seule).
-    const mieuxTard = machine === 'soir' ? 0 : ecart({ heures: m.avecHeure(['machine'], 'soir') });
-    if (machine === 'midi' && mieuxTard >= 1 && midi.reseauVersMaison >= SEUIL) {
-      return dire(`À midi, ton seul panneau n'a pas suffi : la nuit coûte ${euros(mieuxTard)} de moins, mais ta machine aurait réveillé la famille`);
-    }
-    if (machine === 'matin' && mieuxTard >= 1 && matin.reseauVersMaison >= SEUIL) {
-      return dire(`Ta machine a tourné le matin, avant le gros du soleil : il a fallu acheter du courant au prix fort`);
-    }
-    if (machine === 'soir') {
-      const economie = -ecart({ heures: m.avecHeure(['machine'], 'midi') });
-      return dire(economie >= 1
-        ? `Ta machine a tourné la nuit : ${euros(economie)} gagnés grâce au courant moins cher, mais la famille a mal dormi`
-        : 'Ta machine a tourné la nuit : le courant était moins cher, mais la famille a mal dormi');
-    }
-    return [];
-  }
-
-  // Tour 2, l'hiver : le chauffe-eau et la batterie arrivent.
-  const mieuxTard = ballon === 'soir' ? 0 : ecart({ heures: m.avecHeure(['ballon'], 'soir') });
-  if (ballon === 'midi' && mieuxTard >= 1 && midi.reseauVersMaison >= SEUIL) {
-    return dire(`En hiver, ton panneau est trop petit pour ton chauffe-eau à midi : la nuit, tu aurais eu ${euros(mieuxTard)} de plus`);
-  }
-  if (ballon === 'matin' && mieuxTard >= 1 && matin.reseauVersMaison >= SEUIL) {
-    return dire(`Ton chauffe-eau a chauffé le matin, presque sans soleil et au prix fort : la nuit, tu aurais eu ${euros(mieuxTard)} de plus`);
-  }
-  const bienPlaces = ballon === 'soir' && ecart({ heures: m.avecHeure(['ballon'], 'midi') }) < 1;
-  if (bienPlaces && b.jour.stockee < m.capacite * 0.5 && b.jour.vendue < SEUIL) {
-    return dire(`Chauffe-eau la nuit, au tarif réduit : bon choix, car l'hiver ton panneau laisse très peu de soleil en trop`);
-  }
-  if (bienPlaces && b.choix.batterie !== 'vendre' && soir.batterieVersMaison >= SEUIL) {
-    return dire('Chauffe-eau la nuit, au tarif réduit, et soleil de midi gardé dans la batterie : deux bons choix pour l\'hiver');
-  }
-  if (bienPlaces && b.choix.batterie === 'vendre' && b.jour.vendue >= SEUIL && soir.reseauVersMaison >= SEUIL) {
-    return dire(`Bonne heure pour le chauffe-eau, mais ton soleil vendu ne rapporte que ${centimes(m.prix.vente)} le kWh : ta batterie l'aurait gardé pour le soir`);
-  }
-  return [];
-}
-
 // ---------------------------------------------------------------- la journée
 
 function causesDuJour(b: BilanSansPhrase, avant: Etat, m: Monde): Cause[] {
-  const causes: Cause[] = [];
-  const actuel = m.gain();
-  if (m.automatique) causes.push(...causesPilotage(b, avant, m, actuel));
-  else causes.push(...causesAppareils(b, avant, m, actuel));
-  causes.push(...causesFamille(b, avant, m, actuel), ...causesBatterie(b, m, actuel), ...remarques(b, avant, m));
-  return causes;
+  return [
+    ...(m.automatique ? causesPilotage(b, m) : causesAppareils(b, m, m.presents, false)),
+    ...causesMoral(b, avant, m), ...causesBatterie(b, m), ...remarques(b, avant, m),
+  ];
 }
 
-/** Ce que la vie de la famille coûte ou rapporte. */
-function causesFamille(b: BilanSansPhrase, avant: Etat, m: Monde, actuel: number): Cause[] {
-  const causes: Cause[] = [];
-  const etat = humeur(avant.moral);
-  if (etat === 'fatigue' || etat === 'bout') {
-    const cout = m.gain({ soir: effetEvenement(avant, b.choix.evenement ?? '').facteurConsoSoir }) - actuel;
-    const qui = etat === 'bout' ? 'Ta famille est à bout' : 'Ta famille est fatiguée';
-    if (cout >= 1) causes.push({ poids: cout * 1.5, limite: { famille: /Ta famille est (à bout|fatiguée)/, max: 8 }, variantes: [
-      `${qui} : elle se console avec le four, les écrans et le petit chauffage, soit ${euros(cout)} de courant en plus`,
-      `${qui} et consomme plus le soir : ${euros(cout)} de courant en plus en six mois`,
-    ] });
-  }
-  if (!m.automatique && b.choix.appareils.machine === 'soir') {
-    const economie = actuel - m.gain({ heures: m.avecHeure(['machine'], 'midi') });
-    if (economie >= 1) causes.push({ poids: Math.max(6, economie), limite: { famille: /machine la nuit/, max: 6 }, variantes: [
-      `Ta machine la nuit t'a fait gagner ${euros(economie)}, mais son bruit use la famille`,
-      `Lancer ta machine la nuit rapporte ${euros(economie)} en six mois, et coûte du sommeil à tout le monde`,
-    ] });
-  }
-  return causes;
-}
+interface Conseil { a: Appareil; h: Heure; v: Heure; manque: number }
 
-function causesAppareils(b: BilanSansPhrase, avant: Etat, m: Monde, actuel: number): Cause[] {
+/** Les heures choisies par le joueur : ce qu'elles ont coûté, rapporté, et ce que la famille en a pensé. */
+function causesAppareils(b: BilanSansPhrase, m: Monde, appareils: readonly Appareil[], apprendre: boolean): Cause[] {
   const causes: Cause[] = [];
-  const presents = APPAREILS.filter((a) => a !== 'voiture' || avant.voiture);
-  const ecartMeteo = RANG[b.meteo] - RANG[b.meteoPrevue];
-  const matin = flux(b, 'matin'), midi = flux(b, 'midi'), nuit = flux(b, 'nuit');
-  const surplusMidi = midi.production - midi.panneauxVersMaison;
-  const conseils: { a: Appareil; de: Creneau; vers: Creneau }[] = [];
+  const actuel = m.essai();
+  const conseils: Conseil[] = [];
+  for (const a of appareils) {
+    const h = m.heures[a];
+    const reveille = a === 'machine' && !calme(m.f, h);
+    if (a === 'machine') causes.push(...causesBruit(m));
+    if (a === 'ballon') causes.push(...causesDouches(b, m));
 
-  for (const a of presents) {
-    const de = b.choix.appareils[a];
-    const gains = Object.fromEntries(CRENEAUX.map((c) => [c, c === de ? actuel : m.gain({ heures: m.avecHeure([a], c) })])) as Record<Creneau, number>;
-    // Jamais de conseil qui gâcherait la vie de la famille.
-    const vers = CRENEAUX.reduce((x, c) => (!penible(a, b.saison, c) && gains[c] > gains[x] + 1e-9 ? c : x), de);
-    const manque = gains[vers] - actuel;
-    if (vers !== de && manque >= 1) {
-      conseils.push({ a, de, vers });
-      causes.push({ poids: manque, regret: true, variantes: phrasesRegret(a, de, vers, manque) });
-    } else {
-      const variantes = penible(a, b.saison, de) ? [] : phrasesBonChoix(a, de, gains);
-      causes.push({ poids: (actuel - Math.min(...Object.values(gains))) * PART_BON_CHOIX, variantes });
+    // Un conseil qui refroidit l'eau de quelqu'un ne vaut que s'il rapporte vraiment, et la phrase le dit.
+    const doux = meilleureHeure(m, a, (x) => a !== 'ballon' || eauPerdue(m, b.douches, x).length === 0);
+    const tous = a === 'ballon' ? meilleureHeure(m, a) : doux;
+    const gagneDoux = (doux?.gain ?? -Infinity) - actuel.gain, gagneTous = (tous?.gain ?? -Infinity) - actuel.gain;
+    const perdus = tous && gagneDoux < gagneTous * 0.5 ? eauPerdue(m, b.douches, tous.h) : [];
+    if (perdus.length > 0 && gagneTous >= 4 * EUROS_MIN) {
+      const c = { a, h, v: tous!.h, manque: gagneTous };
+      causes.push({ poids: c.manque * 0.6, regret: true, variantes: phrasesEchange(b, m, c, perdus) });
+    } else if (doux && gagneDoux >= EUROS_MIN) {
+      const c = { a, h, v: doux.h, manque: gagneDoux };
+      conseils.push(c);
+      // La machine qui réveille : la phrase sur le sommeil dit déjà l'heure tranquille et ce qu'elle rapporte.
+      if (!reveille) causes.push({ poids: c.manque, regret: true, variantes: phrasesRegret(b, m, c) });
+    } else if (!reveille && !penible(m.f.id, a, m.saison, h)) {
+      causes.push(...causesBonChoix(b, m, a, doux?.gain ?? -Infinity));
     }
+    if (apprendre) causes.push({ poids: 0.01, variantes: [`${NOM[a].sujet} ${NOM[a].depart} à ${direHeure(h)} : change son heure et regarde ce que ça change le soir`] });
   }
-
-  // Plusieurs appareils mal placés au même moment : une seule cause, plus lourde.
-  for (const de of ['midi', 'matin'] as const) {
-    const groupe = conseils.filter((c) => c.de === de && c.vers === 'soir').map((c) => c.a);
-    const achete = flux(b, PERIODE_DU_CRENEAU[de]).reseauVersMaison;
-    if (groupe.length < 2 || achete < SEUIL) continue;
-    const manque = m.gain({ heures: m.avecHeure(groupe, 'soir') }) - actuel;
-    const noms = majuscule(liste(groupe.map((a) => NOM[a].court)));
-    causes.push({ poids: manque, regret: true, variantes: [
-      de === 'midi'
-        ? `${noms} à midi, c'était trop pour ton soleil : tu as acheté ${kwh(achete)} par jour au prix fort`
-        : `${noms} le matin, avant le gros du soleil : tu as acheté ${kwh(achete)} par jour au prix fort`,
-      `${noms} ${QUAND[de]} sans assez de soleil : la nuit, tu aurais eu ${euros(manque)} de plus en six mois`,
-    ] });
-  }
+  if (!apprendre) causes.push(...causesEnsemble(m, conseils));
   return causes;
+}
 
-  function phrasesRegret(a: Appareil, de: Creneau, vers: Creneau, manque: number): string[] {
-    const { sujet, objet, fait } = NOM[a];
-    const vendu = flux(b, PERIODE_DU_CRENEAU[vers]).panneauxVersReseau >= SEUIL;
-    const plus = `${euros(manque)} de plus en six mois`;
-    // Le choix aurait-il été bon avec la météo annoncée ?
+function phrasesEchange(b: BilanSansPhrase, m: Monde, { a, h, v, manque }: Conseil, perdus: Douche[]): string[] {
+  const d = perdus.reduce((x, y) => (RANG_EAU[y.eau] < RANG_EAU[x.eau] ? y : x));
+  const eau = d.eau === 'froide' ? 'froide' : 'tiède';
+  const debut = `À ${direHeure(v)}, ${NOM[a].objet} t'aurait rapporté ${euros(manque)} de plus ${cette(m.saison)}`;
+  const deja = b.douches.filter((x) => x.eau !== 'chaude');
+  const alors = douchesDuJour(m.f.id, m.saison, v);
+  // Quelqu'un d'autre a déjà l'eau tiède aujourd'hui, et ne l'aurait plus.
+  const sauve = deja.find((x) => alors.some((y) => y.qui === x.qui && y.heure === x.heure && y.eau === 'chaude'));
+  if (sauve) return [`${debut}, et l'eau ${eau} aurait été pour ${d.qui} au lieu ${de(sauve.qui)}`];
+  return [
+    `${debut}, mais ${d.qui} aurait eu l'eau ${eau} à ${direHeure(d.heure)}`,
+    `Chauffer l'eau à ${direHeure(h)} plutôt qu'à ${direHeure(v)} te coûte ${euros(manque)} ${cette(m.saison)}, mais ${d.qui} évite l'eau ${eau}`,
+  ];
+}
+
+function phrasesRegret(b: BilanSansPhrase, m: Monde, { a, h, v, manque }: Conseil): string[] {
+  const { sujet, objet, depart, pronom } = NOM[a];
+  const cet = cette(m.saison);
+  const [H, V] = [direHeure(h), direHeure(v)];
+  const plus = `${euros(manque)} de plus ${cet}`;
+  const actuel = m.essai(), mieux = m.essai({ heures: { [a]: v } });
+  const duree = m.duree(a), ici = m.creuses(a, h), la = m.creuses(a, v);
+  const debutCreux = m.plages.find((p) => dansPlage(h, p));
+  const enCreuses = la >= duree * 0.7 && dansPlages(v, m.plages) ? 'en heures creuses' : 'en partie en heures creuses';
+  const paieCher = actuel.achatPlein - mieux.achatPlein >= SEUIL;
+  const soleilVendu = actuel.vendu - mieux.vendu >= SEUIL && actuel.achete - mieux.achete >= SEUIL;
+  const v1: string[] = [];
+
+  // La météo a-t-elle trompé le joueur ?
+  if (b.meteo !== b.meteoPrevue) {
     const soleil = EFFET_METEO[b.meteoPrevue] / EFFET_METEO[b.meteo];
-    const bonSiPrevu = ecartMeteo !== 0 && m.gain({ soleil, heures: m.avecHeure([a], vers) }) - m.gain({ soleil }) < 1;
-
-    if (de === 'soir') {
-      if (!vendu || nuit.reseauVersMaison < SEUIL) return [];
-      const moment = vers === 'midi' ? 'à midi' : 'le matin';
-      if (ecartMeteo > 0 && bonSiPrevu) return [`Il a fait plus beau que prévu : ${moment}, tu as vendu du soleil que ${objet} aurait pu utiliser`];
-      return [
-        `${sujet} ${fait} la nuit : tu as acheté du courant alors que tu en avais vendu ${moment}`,
-        `Tu as vendu du soleil ${moment}, puis acheté du courant la nuit pour ${objet}`,
-        `Ton soleil en trop est parti au réseau : ${objet} ${moment} t'aurait rapporté ${plus}`,
-      ];
+    const bonSiPrevu = m.essai({ soleil, heures: { [a]: v } }).gain - m.essai({ soleil }).gain < 1;
+    if (bonSiPrevu && RANG[b.meteo] < RANG[b.meteoPrevue] && m.partSoleil(a, h) > 0.05 && actuel.achete - mieux.achete > -SEUIL) {
+      return [`Le soleil a été plus timide que prévu : à ${H}, ${objet} a dû acheter du courant, et tu y perds ${euros(manque)}`,
+        `Moins de soleil que prévu ${cet} : à ${V}, ${objet} t'aurait rapporté ${euros(manque)} de plus`];
     }
-    const achete = de === 'midi' ? midi.reseauVersMaison : matin.reseauVersMaison;
-    if (de === 'matin') {
-      if (achete < SEUIL) return [];
-      if (vers === 'midi') {
-        return vendu
-          ? [`${sujet} ${fait} le matin au prix fort, alors que tu avais du soleil en trop à midi`,
-            `À midi, ton soleil en trop est parti au réseau : ${objet} aurait pu en profiter plutôt que le matin`]
-          : [`${sujet} ${fait} le matin, avant le gros du soleil : à midi, tu aurais eu ${plus}`];
-      }
-      return [
-        `${sujet} ${fait} le matin, au prix fort : la nuit, le courant du réseau coûte moins cher`,
-        `Pas assez de soleil le matin pour ${objet} : la nuit, tu aurais eu ${plus}`,
-      ];
+    if (bonSiPrevu && RANG[b.meteo] > RANG[b.meteoPrevue] && soleilVendu) {
+      return [`Il a fait plus beau que prévu : à ${V}, ${objet} aurait utilisé du soleil que tu as vendu, soit ${plus}`,
+        `Plus de soleil que prévu ${cet} : tu en as vendu, alors que ${objet} aurait pu s'en servir à ${V}`];
     }
-    if (vers === 'matin') return [];
-    if (achete < SEUIL) {
-      return m.capacite >= SEUIL && b.choix.batterie !== 'vendre'
-        ? [`À midi, ${objet} a pris du soleil que ta batterie aurait gardé pour le soir, quand le courant est cher`] : [];
-    }
-    if (ecartMeteo < 0 && bonSiPrevu) return [`Le soleil a été plus timide que prévu : à midi, ${objet} a eu besoin du réseau, au prix fort`];
-    return [
-      `${sujet} ${fait} à midi sans assez de soleil : tu as acheté ${kwh(achete)} par jour au prix fort`,
-      `Pas assez de soleil à midi pour ${objet} : la nuit, au tarif réduit, tu aurais eu ${plus}`,
-    ];
   }
 
-  function phrasesBonChoix(a: Appareil, de: Creneau, gains: Record<Creneau, number>): string[] {
-    const { sujet, objet, fait } = NOM[a];
-    const v: string[] = [];
-    if (de === 'soir') {
-      const mieux = gains.soir - gains.midi;
-      if (mieux < 1) return [];
-      const k = consommationDuJour(b.saison, { machine: 'soir', ballon: 'soir', voiture: 'soir', [a]: 'midi' }, avant.voiture).midi
-        - consommationDuJour(b.saison, { machine: 'soir', ballon: 'soir', voiture: 'soir' }, avant.voiture).midi;
-      if (surplusMidi < k) {
-        v.push(`${sujet} ${fait} la nuit, à l'heure la moins chère : ton soleil de midi n'aurait pas suffi`,
-          `Pas assez de soleil à midi pour ${objet} : attendre le tarif réduit, la nuit, était le bon choix`);
-      }
-      v.push(`Bonne heure pour ${objet} : la nuit, tu paies ${euros(mieux)} de moins qu'à midi sur six mois`);
-    } else if (de === 'midi') {
-      const mieux = gains.midi - gains.soir;
-      if (mieux < 1 || midi.panneauxVersMaison < midi.consommation * 0.6) return [];
-      v.push(`${sujet} ${fait} à midi, surtout au soleil : c'est du courant que tu n'as pas eu à acheter`,
-        `Lancer ${objet} à midi a payé : ${euros(mieux)} de mieux que la nuit sur six mois`,
-        `Ton soleil de midi a servi pour ${objet}, au lieu d'être vendu ${centimes(m.prix.vente)} le kWh`);
-    } else if (matin.panneauxVersMaison >= matin.consommation * 0.6) {
-      v.push(`${sujet} ${fait} le matin, surtout au soleil : c'est du courant que tu n'as pas eu à acheter`);
-    }
-    return v;
+  if (ici === 0 && soleilVendu && paieCher) {
+    // Sans batterie au travail, tout le surplus de cette heure-là est vendu.
+    const direct = b.choix.batterie === 'vendre' || m.capacite < SEUIL;
+    v1.push(
+      `${sujet} ${depart} à ${H}, en heures pleines : tu as acheté du courant alors que ton soleil ${direct ? `de ${V}` : 'en trop'} partait au réseau`,
+      `${sujet} à ${H} a payé ${centimes(m.prix.plein)} le kWh, et ton soleil s'est vendu ${centimes(m.prix.vente)} : à ${V}, c'était ${euros(manque)} de mieux`,
+      `À ${V}, ${objet} aurait utilisé du soleil que tu as vendu : ${plus}`);
+  } else if (soleilVendu) {
+    if (ici === duree) v1.push(
+      `${sujet} à ${H} a profité des heures creuses, mais à ${V}, ${pronom} aurait eu ton soleil en trop : ${plus}`,
+      `Les heures creuses, c'est bien, ton soleil en trop, c'est mieux : à ${V}, ${objet} t'aurait rapporté ${plus}`);
+    v1.push(
+      `À ${V}, ${objet} aurait utilisé du soleil que tu as vendu : ${plus}`,
+      `Ton soleil en trop est parti au réseau, alors que ${objet} aurait pu s'en servir à ${V}`);
   }
+  if (la > ici && paieCher) {
+    const autre = m.f.heuresCreuses[m.saison === 'ete' ? 'hiver' : 'ete'];
+    if (dansPlages(h, autre) && ici === 0 && recouvrement(h, duree, autre) >= 1) {
+      v1.push(`Tes heures creuses ont changé de place : ${cet}, à ${H}, ${objet} a payé le prix fort`,
+        `${majuscule(cet)}, tes heures creuses vont ${direPlages(m.plages)} : à ${H}, ${objet} a payé le prix fort`);
+    }
+    if (debutCreux && ici < duree) {
+      const fin = direHeure(debutCreux.fin);
+      v1.push(`À ${H}, c'était encore les heures creuses, puis plus à partir de ${fin} : ${objet} a fini au prix fort`,
+        `${sujet} a débordé des heures creuses, finies à ${fin} : en partant à ${V}, tu aurais eu ${plus}`);
+    } else if (ici > 0) {
+      const p = m.plages.find((x) => pasDe(h, duree).includes(pasDeLHeure(x.debut)) && dansPlage(v, x));
+      if (p) v1.push(`${sujet} ${depart} à ${H}, avant les heures creuses, qui commencent à ${direHeure(p.debut)} : à ${V}, tu aurais eu ${euros(manque)} de plus`);
+    } else {
+      v1.push(`${sujet} ${depart} à ${H}, en heures pleines : à ${V}, ${enCreuses}, tu aurais eu ${plus}`,
+        `À ${H}, ${objet} a payé son courant au prix fort : tes heures creuses, ${cet}, vont ${direPlages(m.plages)}`);
+    }
+  }
+  if (!soleilVendu && la <= ici && mieux.stocke - actuel.stocke >= SEUIL && m.partSoleil(a, h) > 0.1) {
+    v1.push(`À ${H}, ${objet} a pris du soleil que ta batterie aurait gardé pour le soir : à ${V}, tu aurais eu ${plus}`);
+  }
+  v1.push(`À ${V} plutôt qu'à ${H}, ${objet} t'aurait rapporté ${plus}`);
+  return v1;
 }
 
-function causesPilotage(b: BilanSansPhrase, avant: Etat, m: Monde, actuel: number): Cause[] {
-  if (!m.heures) return [];
-  const reelles = m.heures;
+function causesBonChoix(b: BilanSansPhrase, m: Monde, a: Appareil, meilleur: number): Cause[] {
+  const { sujet, objet, fait } = NOM[a];
+  const cet = cette(m.saison);
+  const h = m.heures[a], H = direHeure(h);
+  const actuel = m.essai();
+  const duree = m.duree(a), ici = m.creuses(a, h), soleil = m.partSoleil(a, h);
   const causes: Cause[] = [];
-  const presents = APPAREILS.filter((a) => a !== 'voiture' || avant.voiture);
-  const midi = flux(b, 'midi');
+  const mieux = actuel.gain - m.essai({ heures: { [a]: HEURE_DU_RETOUR } }).gain;
+  const deMieux = `${euros(mieux)} de mieux qu'à ${direHeure(HEURE_DU_RETOUR)}`;
+
+  // Personne n'est gêné, mais on paie le prix fort parce que les heures creuses sont celles du sommeil.
+  if (a === 'machine' && ici === 0) {
+    const creuses = Array.from({ length: 24 }, (_, x) => x).filter((x) => m.creuses(a, x) === duree);
+    const dedans = creuses.map((x) => ({ x, gain: m.essai({ heures: { machine: x } }).gain })).sort((x, y) => y.gain - x.gain)[0];
+    if (dedans && creuses.every((x) => !calme(m.f, x)) && dedans.gain - actuel.gain >= EUROS_MIN) {
+      const perdu = euros(dedans.gain - actuel.gain);
+      const dormeurs = bruit(m.f.id, dedans.x).map((d) => d.qui);
+      causes.push({ poids: 6, limite: { famille: /n'a réveillé personne|aurait réveillé|laisser dormir/, max: 4 }, variantes: [
+        `${sujet} à ${H} n'a réveillé personne, mais elle a payé le prix fort : tes heures creuses vont ${direPlages(m.plages)}`,
+        `À ${direHeure(dedans.x)}, en heures creuses, ta machine t'aurait rapporté ${perdu} de plus, mais elle aurait réveillé ${liste(dormeurs)}`,
+        `Laver à ${H} et laisser dormir ${liste(dormeurs)} : ça ne te coûte que ${perdu} sur tout ${m.saison === 'ete' ? "l'été" : "l'hiver"}`,
+      ] });
+    }
+  }
+  // Une eau tiède n'est pas un bon choix sans réserve : la phrase sur les douches dit le pour et le contre.
+  if (mieux < EUROS_MIN || (a === 'ballon' && b.douches.some((d) => d.eau !== 'chaude'))) return causes;
+
+  const v: string[] = [];
+  const nuit = h >= 22 || h < 6;
+  if (soleil >= 0.4 && ici >= duree / 2) {
+    v.push(`${sujet} à ${H} a eu le soleil et les heures creuses en même temps : ${deMieux}`,
+      `Soleil et heures creuses ensemble : ${H}, c'était une très bonne heure pour ${objet}`);
+  } else if (soleil >= 0.5) {
+    v.push(`${sujet} ${fait} à ${H}, surtout au soleil : c'est du courant que tu n'as pas eu à acheter`,
+      `Lancer ${objet} à ${H} a payé : ton soleil a fait le travail, ${deMieux}`,
+      `Ton soleil a servi pour ${objet} à ${H}, au lieu d'être vendu ${centimes(m.prix.vente)} le kWh`);
+  } else if (ici === duree) {
+    v.push(`${sujet} ${fait} à ${H}, entièrement en heures creuses : ${deMieux} ${cet}`,
+      `Bonne heure pour ${objet} : à ${H}, en heures creuses, le kWh coûte ${centimes(m.prix.creux)} au lieu de ${centimes(m.prix.plein)}`);
+    if (nuit) {
+      const jour = meilleureHeure(m, a, (x) => x >= 9 && x <= 16);
+      if (jour && actuel.gain - jour.gain >= EUROS_MIN && m.partSoleil(a, jour.h) < 0.5) {
+        v.push(`Ton soleil n'aurait pas suffi pour ${objet} : attendre les heures creuses, à ${H}, était le bon choix`);
+      }
+      if (a === 'voiture' && b.jour.vendue >= SEUIL && !jour) {
+        v.push(`Ta voiture est loin de la maison quand ton soleil brille : la charger à ${H}, en heures creuses, reste le mieux`);
+      }
+    }
+  } else if (ici > 0) {
+    v.push(`${sujet} à ${H} a profité en partie des heures creuses : ${deMieux} ${cet}`);
+  }
+  if (a === 'machine' && ici >= duree * 0.7) {
+    v.unshift(`À ${H}, ta machine a tourné ${ici === duree ? '' : 'presque tout le temps '}en heures creuses, sans réveiller personne : ${deMieux} ${cet}`);
+  }
+  if (meilleur - actuel.gain < 1) {
+    v.push(a === 'ballon'
+      ? `Tu as trouvé la bonne heure pour ton chauffe-eau, ${H} : ${deMieux} ${cet}`
+      : `Difficile de trouver mieux que ${H} pour ${objet} ${cet} : ${deMieux}`);
+  }
+  if (a === 'ballon') {
+    v.push(`Eau chaude pour ${liste([...new Set(b.douches.map((d) => d.qui))])}, et ${deMieux} : ${H}, bonne heure pour ton chauffe-eau`);
+  }
+  if (v.length > 0) causes.push({ poids: mieux * PART_BON_CHOIX, variantes: v });
+  return causes;
+}
+
+/** Plusieurs appareils mal placés à la fois : une seule cause, plus lourde. */
+function causesEnsemble(m: Monde, conseils: Conseil[]): Cause[] {
+  const causes: Cause[] = [];
+  const cet = cette(m.saison);
+  const actuel = m.essai();
+  const chers = conseils.filter((c) => m.creuses(c.a, c.h) === 0 && m.creuses(c.a, c.v) === m.duree(c.a) && (c.a !== 'machine' || calme(m.f, c.h)));
+  if (chers.length >= 2) {
+    const mieux = m.essai({ heures: Object.fromEntries(chers.map((c) => [c.a, c.v])) });
+    const noms = majuscule(liste(chers.map((c) => NOM[c.a].court)));
+    if (mieux.gain - actuel.gain >= EUROS_MIN && actuel.achatPlein - mieux.achatPlein >= SEUIL) {
+      causes.push({ poids: mieux.gain - actuel.gain, regret: true, variantes: [
+        `${noms} en heures pleines : dans tes heures creuses, tu aurais eu ${euros(mieux.gain - actuel.gain)} de plus ${cet}`,
+        `${noms} au prix fort : ${cet}, tes heures creuses vont ${direPlages(m.plages)}`,
+      ] });
+    }
+  }
+  // Deux gros appareils ensemble au soleil : chacun aurait eu assez de soleil tout seul.
+  for (const c of conseils) for (const autre of m.presents) {
+    if (autre === c.a) continue;
+    const communs = pasDe(c.h, m.duree(c.a)).filter((i) => pasDe(m.heures[autre], m.duree(autre)).includes(i));
+    if (communs.length < 2) continue;
+    const conso = consommationDuJour(m.f.id, m.saison, m.heures, m.presents.includes('voiture'));
+    const seul = consommationDuJour(m.f.id, m.saison, { ...m.heures, [c.a]: c.v }, m.presents.includes('voiture'));
+    const somme = (x: Courbe): number => communs.reduce((n, i) => n + x[i]!, 0);
+    if (somme(m.production) < somme(conso) * 0.95 && somme(m.production) >= somme(seul)) {
+      causes.push({ poids: c.manque * 1.1, regret: true, variantes: [
+        `${majuscule(NOM[autre].court)} et ${NOM[c.a].court} en même temps, c'était trop pour ton soleil : ${NOM[c.a].objet} à ${direHeure(c.v)} t'aurait rapporté ${euros(c.manque)} de plus`,
+      ] });
+    }
+  }
+  return causes;
+}
+
+// ---------------------------------------------------------------- la vie de la famille
+
+function causesBruit(m: Monde): Cause[] {
+  const h = m.heures.machine, H = direHeure(h);
+  const genes = bruit(m.f.id, h);
+  if (genes.length === 0) return [];
+  const cet = cette(m.saison), toute = m.saison === 'ete' ? "l'été" : "l'hiver";
+  const dormeurs = m.f.sommeil.filter((d) => genes.some((g) => g.qui === d.qui));
+  const couches = dormeurs.filter((d) => dansPlage(h, d));
+  const calmeH = meilleureHeure(m, 'machine');
+  const echange = calmeH ? m.essai().gain - calmeH.gain : 0;
+  const C = calmeH ? direHeure(calmeH.h) : '';
+  const heures = Math.max(...genes.map((g) => g.heures));
+
+  const sieste = (d: Plage): boolean => d.debut >= 9 && d.debut < 18 && recouvrement(d.debut, 4, [d]) < 4;
+  if (couches.length === 0 && !sieste(dormeurs[0]!)) {
+    const d = dormeurs[0]!;
+    const v = [`Ta machine de ${H} tournait encore à ${direHeure(d.debut)}, quand ${d.qui} se couche`];
+    if (calmeH && echange <= -EUROS_MIN) v.unshift(`Ta machine de ${H} a gêné le sommeil ${de(d.qui)} : à ${C}, personne ne dort, et tu aurais eu ${euros(echange)} de plus`);
+    return [{ poids: Math.max(POIDS_VIE.coucher * heures, -echange), regret: true, variantes: v }];
+  }
+
+  const vus = couches.length > 0 ? couches : dormeurs;
+  const qui = liste(vus.map((d) => d.qui));
+  const d = vus[0]!;
+  const deJour = d.debut >= 9 && d.debut < 18;
+  // Couché depuis peu : la machine empêche de dormir. Sinon, elle réveille.
+  const depuisPeu = vus.every((x) => (h - x.debut + 24) % 24 < 3);
+  const a = sieste(d) ? `a gâché la sieste ${de(d.qui)}`
+    : deJour && h !== d.debut ? `a réveillé ${d.qui}, qui dort le jour`
+      : depuisPeu ? `a empêché ${qui} de dormir` : `a réveillé ${qui}`;
+  const court = a.replace(', qui dort le jour', '');
+  const poids = POIDS_VIE.reveil * heures;
+  const autant = Math.abs(echange) < 0.5 ? 'autant' : 'presque autant';
+  const v: string[] = [];
+  if (!calmeH) v.push(`À ${H}, ta machine ${a}`);
+  else if (echange >= EUROS_MIN) {
+    v.push(`À ${H}, ta machine ${court}, pour ${echange < 20 ? 'seulement ' : ''}${euros(echange)} de plus qu'à ${C} sur tout ${toute}`,
+      `Ta machine à ${H} t'a fait gagner ${euros(echange)} de plus qu'à ${C}, mais elle ${court}`,
+      `Tu as gagné ${euros(echange)} en lançant ta machine à ${H} plutôt qu'à ${C}, mais elle ${a}`);
+  } else if (echange > -EUROS_MIN) {
+    v.push(`À ${H}, ta machine ${court} pour rien : à ${C}, tu gagnais ${autant}, sans gêner personne`,
+      `Ta machine à ${H} ${a}, et ne t'a presque rien rapporté de plus qu'à ${C}`);
+  } else {
+    v.push(`À ${H}, ta machine ${court} pour rien : à ${C}, personne ne dort, et tu aurais eu ${euros(echange)} de plus ${cet}`,
+      `À ${H}, ta machine ${a} : à ${C}, tu aurais eu ${euros(echange)} de plus ${cet}${deJour ? '' : ', et personne n\'aurait rien entendu'}`,
+      `Lancer ta machine à ${H} ${court} : à ${C}, c'était plus calme, et ${euros(echange)} de mieux ${cet}`);
+    if (deJour) v.unshift(v.splice(1, 1)[0]!);
+  }
+  return [{ poids: Math.max(poids, -echange), regret: true, variantes: v }];
+}
+
+function causesDouches(b: BilanSansPhrase, m: Monde): Cause[] {
+  const ratees = b.douches.filter((d) => d.eau !== 'chaude');
+  if (ratees.length === 0) return [];
+  const d = ratees.reduce((x, y) => (RANG_EAU[y.eau] < RANG_EAU[x.eau] ? y : x));
+  const h = m.heures.ballon, H = direHeure(h), D = direHeure(d.heure);
+  const cet = cette(m.saison);
+  const eau = d.eau === 'froide' ? 'froide' : 'tiède';
+  const lavage = d.bain ? `Bain ${d.eau === 'froide' ? 'froid' : 'tiède'}` : `Douche ${eau}`;
+  const chaud = meilleureHeure(m, 'ballon', (x) => douchesDuJour(m.f.id, m.saison, x).every((e) => e.eau === 'chaude'));
+  const echange = chaud ? m.essai().gain - chaud.gain : 0;
+  const C = chaud ? direHeure(chaud.h) : '';
+  const auto = m.automatique;
+  const v: string[] = [];
+  if (chaud && echange >= EUROS_MIN) {
+    v.push(`${lavage} pour ${d.qui} à ${D} : c'est le prix des ${euros(echange)} gagnés en chauffant l'eau à ${H} plutôt qu'à ${C}`,
+      auto ? `Ton pilotage a chauffé l'eau à ${H} : ${euros(echange)} de mieux qu'à ${C}, mais ${d.qui} a eu l'eau ${eau} à ${D}`
+        : `Ton chauffe-eau à ${H} t'a rapporté ${euros(echange)} de plus qu'à ${C}, mais ${d.qui} a eu l'eau ${eau} à ${D}`,
+      `Chauffer l'eau à ${H} plutôt qu'à ${C} économise ${euros(echange)} ${cet}, mais à ${D}, ${d.qui} n'a plus assez d'eau chaude`);
+  } else if (chaud && echange > -EUROS_MIN) {
+    v.push(`${d.qui} a eu l'eau ${eau} à ${D} pour rien : en chauffant à ${C}, chacun avait de l'eau chaude, presque au même prix`);
+  } else if (chaud) {
+    v.push(`${d.qui} a eu l'eau ${eau} à ${D} : en chauffant à ${C}, chacun avait de l'eau chaude, et tu gagnais ${euros(echange)} de plus ${cet}`);
+  }
+  v.push(`${lavage} pour ${d.qui} à ${D} : ton ballon a chauffé à ${H}, et les autres avaient déjà pris l'eau chaude`);
+  // La dernière variante n'est vraie que si quelqu'un est passé entre la chauffe et cette douche.
+  const depuis = (x: Heure): number => (x - h + 24) % 24;
+  if (!b.douches.some((x) => x !== d && depuis(x.heure) < depuis(d.heure))) v.pop();
+  if (v.length === 0) v.push(`${lavage} pour ${d.qui} à ${D} : ton ballon n'avait plus assez d'eau chaude`);
+  const poids = POIDS_VIE[d.eau === 'froide' ? 'froide' : 'tiede'];
+  return [{ poids: Math.max(poids, -echange), regret: !auto, variantes: v }];
+}
+
+/** Une famille fatiguée consomme plus, une famille en forme fait attention. */
+function causesMoral(b: BilanSansPhrase, avant: Etat, m: Monde): Cause[] {
+  const etat = humeur(avant.moral);
+  if (etat === 'bien') return [];
+  const cet = cette(b.saison);
+  const cout = m.essai({ soir: effetEvenement(avant, b.choix.evenement ?? '').facteurConsoSoir }).gain - m.essai().gain;
+  if (etat === 'forme') {
+    if (-cout < 1) return [];
+    return [{ poids: 5, limite: { famille: /famille est en forme/, max: 3 }, variantes: [
+      `Ta famille est en forme et fait attention le soir : ${euros(cout)} de courant en moins ${cet}`,
+      `Bien dormir, ça paie : ta famille est en forme, et le soir elle évite ${euros(cout)} de courant ${cet}`,
+    ] }];
+  }
+  const qui = etat === 'bout' ? 'Ta famille est à bout' : 'Ta famille est fatiguée';
+  if (cout < 1) return [];
+  return [{ poids: cout * 1.5, limite: { famille: /famille est (à bout|fatiguée)/, max: 8 }, variantes: [
+    `${qui} : elle se console avec le four, les écrans et le petit chauffage, soit ${euros(cout)} de courant en plus`,
+    `${qui} et consomme plus le soir : ${euros(cout)} de courant en plus ${cet}`,
+  ] }];
+}
+
+// ---------------------------------------------------------------- le pilotage
+
+function causesPilotage(b: BilanSansPhrase, m: Monde): Cause[] {
+  const causes: Cause[] = [...causesDouches(b, m)];
+  const cet = cette(b.saison);
+  const { heures, presents } = m;
+  const demandees = b.choix.appareils;
 
   // Déplacement réel, avec ce qu'il rapporte. Deux fois par partie, pas plus.
-  const deplaces = presents.filter((a) => reelles[a] !== b.choix.appareils[a]);
-  const mieux = actuel - m.gain({ heures: b.choix.appareils });
-  if (deplaces.length > 0 && mieux >= 1) {
-    const a = deplaces[deplaces.length - 1]!;
-    causes.push({
-      poids: mieux,
-      limite: { famille: /pilotage a (lancé|choisi de meilleures)/, max: 2 },
-      variantes: deplaces.length === 1
-        ? [`Ton pilotage a lancé ${NOM[a].objet} ${QUAND[reelles[a]]} plutôt ${b.choix.appareils[a] === 'midi' ? "qu'à midi" : `que ${QUAND[b.choix.appareils[a]]}`} : ${euros(mieux)} de mieux en six mois`]
-        : [`Ton pilotage a choisi de meilleures heures pour tes appareils : ${euros(mieux)} de mieux en six mois`],
-    });
+  const deplaces = presents.filter((a) => heures[a] !== demandees[a]);
+  const mieux = m.essai().gain - m.essai({ heures: demandees }).gain;
+  if (deplaces.length > 0 && mieux >= EUROS_MIN) {
+    const seuls = deplaces.map((a) => ({ a, gain: m.essai().gain - m.essai({ heures: { [a]: demandees[a] } }).gain })).sort((x, y) => y.gain - x.gain);
+    const { a, gain } = seuls[0]!;
+    const v = [`Ton pilotage a choisi de meilleures heures pour tes appareils : ${euros(mieux)} de mieux ${cet}`];
+    if (gain >= EUROS_MIN) v.unshift(`Ton pilotage a lancé ${NOM[a].objet} à ${direHeure(heures[a])} plutôt qu'à ${direHeure(demandees[a])} : ${euros(gain)} de mieux ${cet}`);
+    causes.push({ poids: mieux, limite: { famille: /pilotage a (lancé|choisi de meilleures)/, max: 2 }, variantes: v });
   }
   if (b.meteo !== b.meteoPrevue) {
     causes.push({ poids: 20, limite: { famille: /météo s'est trompée/, max: 2 },
       variantes: ['La météo s\'est trompée, mais ton pilotage a choisi l\'heure de tes appareils selon le vrai soleil'] });
   }
-  const aMidi = presents.filter((a) => reelles[a] === 'midi');
-  const groupe = liste(aMidi.map((a) => NOM[a].objet));
-  if (aMidi.length > 0 && midi.panneauxVersMaison >= midi.consommation * 0.6) {
-    causes.push({ poids: 12, limite: { famille: /pilotage a (gardé|profité)/, max: 4 },
-      variantes: [`Ton pilotage a profité du soleil de midi pour ${groupe}`, `Ton pilotage a gardé ${groupe} pour midi, quand ton soleil était là`] });
-  } else if (aMidi.length === 0 && presents.every((a) => a === 'machine' || reelles[a] === 'soir')) {
-    causes.push({ poids: 12, limite: { famille: /pilotage a attendu/, max: 2 },
-      variantes: ['Pas assez de soleil en trop : ton pilotage a attendu le tarif réduit, la nuit, pour tes appareils'] });
+  const auSoleil = presents.filter((a) => m.partSoleil(a, heures[a]) >= 0.5);
+  const enCreuses = presents.filter((a) => !auSoleil.includes(a) && m.creuses(a, heures[a]) === m.duree(a));
+  const noms = (l: Appareil[]): string => liste(l.map((a) => NOM[a].objet));
+  if (auSoleil.length > 0) {
+    causes.push({ poids: 12, limite: { famille: /pilotage a (gardé|profité)/, max: 4 }, variantes: [
+      `Ton pilotage a profité du soleil pour ${noms(auSoleil)}`,
+      `Ton pilotage a gardé ${noms(auSoleil)} pour le moment où ton soleil était là, à ${direHeure(heures[auSoleil[0]!])}`,
+    ].slice(0, auSoleil.every((a) => heures[a] === heures[auSoleil[0]!]) ? 2 : 1) });
   }
+  if (enCreuses.length > 0) {
+    causes.push({ poids: 10, limite: { famille: /pilotage a (attendu|rangé)/, max: 4 }, variantes: enCreuses.length === 1
+      ? [`Ton pilotage a attendu les heures creuses, à ${direHeure(heures[enCreuses[0]!])}, pour ${noms(enCreuses)}`]
+      : [`Ton pilotage a rangé ${noms(enCreuses)} dans les heures creuses, à ${centimes(m.prix.creux)} le kWh`] });
+  }
+  causes.push({ poids: 4, limite: { famille: /pilotage, /, max: 4 }, variantes: [
+    `Le programme de ton pilotage, ${cet} : ${liste(presents.map((a) => `${NOM[a].court} à ${direHeure(heures[a])}`))}`] });
   return causes;
 }
 
-function causesBatterie(b: BilanSansPhrase, m: Monde, actuel: number): Cause[] {
+// ---------------------------------------------------------------- la batterie
+
+function causesBatterie(b: BilanSansPhrase, m: Monde): Cause[] {
   const cap = m.capacite;
   if (cap < SEUIL) return [];
   const causes: Cause[] = [];
   const j = b.jour;
+  const cet = cette(b.saison), jours = JOURS[b.saison];
   const { plein, vente } = m.prix;
   const midi = flux(b, 'midi'), soir = flux(b, 'soir');
 
   if (b.choix.batterie === 'vendre') {
-    const manque = m.gain({ mode: 'garder' }) - actuel;
-    if (manque >= 1 && midi.panneauxVersReseau >= SEUIL && soir.reseauVersMaison >= SEUIL) {
+    const manque = m.essai({ mode: 'garder' }).gain - m.essai().gain;
+    if (manque >= EUROS_MIN && midi.panneauxVersReseau >= SEUIL && soir.reseauVersMaison >= SEUIL) {
       causes.push({ poids: manque, regret: true, variantes: [
         `Tu as vendu ton soleil ${centimes(vente)} le kWh et racheté du courant à ${centimes(plein)} le soir : ta batterie pouvait t'aider`,
-        `Ta batterie n'a pas servi : garder le soleil de midi pour le soir t'aurait rapporté ${euros(manque)} de plus en six mois`,
-        'Ta batterie est restée vide : ton soleil de midi a été vendu presque rien, puis tu as acheté du courant le soir',
+        `Ta batterie n'a pas servi : garder le soleil de la journée pour le soir t'aurait rapporté ${euros(manque)} de plus ${cet}`,
+        'Ta batterie est restée vide : ton soleil a été vendu presque rien, puis tu as acheté du courant le soir',
       ] });
     }
     return causes;
   }
 
-  const apport = actuel - m.gain({ mode: 'vendre' });
-  if (apport >= 1 && soir.batterieVersMaison >= SEUIL && midi.panneauxVersBatterie >= SEUIL) {
+  const apport = m.essai().gain - m.essai({ mode: 'vendre' }).gain;
+  if (apport >= EUROS_MIN && soir.batterieVersMaison >= SEUIL && midi.panneauxVersBatterie >= SEUIL) {
     causes.push({ poids: apport * PART_BON_CHOIX, variantes: [
-      `Ta batterie a gardé du soleil de midi pour le soir : ${kwh(soir.batterieVersMaison)} de moins à acheter chaque jour au prix fort`,
-      `Mettre le soleil de midi en batterie a payé : ${euros(apport)} de mieux que de le vendre, sur six mois`,
+      `Ta batterie a gardé du soleil pour le soir : ${kwh(soir.batterieVersMaison)} de moins à acheter chaque jour au prix fort`,
+      `Mettre ton soleil en batterie a payé : ${euros(apport)} de mieux que de le vendre ${cet}`,
       `Le soleil de midi a servi le soir grâce à ta batterie, à l'heure où le courant coûte ${centimes(plein)} le kWh`,
     ] });
   }
 
   const usage = j.stockee / cap;
   const stocke = j.stockee < 0.05 ? "n'a presque rien stocké" : `n'a stocké que ${kwh(j.stockee)}`;
-  const inutilise = cap * Math.max(0, 0.8 - usage) * (plein - vente) * JOURS_PAR_TOUR;
+  const inutilise = cap * Math.max(0, 0.8 - usage) * (plein - vente) * jours;
   if (b.saison === 'hiver' && usage < 0.35 && j.vendue < SEUIL) {
     causes.push({ poids: inutilise * PART_BON_CHOIX, limite: { famille: /n'a stocké que|presque rien pour ta batterie|pas l'été pour l'hiver|presque rien stocké/, max: 5 }, variantes: [
-      'En hiver, ta maison utilise presque tout le soleil aussitôt : il ne reste presque rien pour ta batterie',
-      `Peu de soleil à mettre de côté en hiver : ta batterie ${stocke} par jour`,
       'Ta batterie s\'est peu remplie : elle garde le midi pour le soir, pas l\'été pour l\'hiver',
+      ...(b.flux.reduce((n, f) => n + f.panneauxVersMaison, 0) >= j.produite * 0.65
+        ? ['En hiver, ta maison utilise presque tout le soleil aussitôt : il ne reste presque rien pour ta batterie'] : []),
+      `Peu de soleil à mettre de côté en hiver : ta batterie ${stocke} par jour`,
     ] });
   }
   if (b.saison === 'ete' && cap >= 2.5 && usage < 0.6) {
-    causes.push({ poids: inutilise * PART_BON_CHOIX, limite: { famille: /de sa taille|le reste ne sert pas|n'a presque rien stocké/, max: 5 }, variantes: [
+    causes.push({ poids: inutilise * PART_BON_CHOIX, limite: { famille: /trop grande pour l'instant|le reste ne sert pas|n'a presque rien stocké/, max: 5 }, variantes: [
       usage < 0.05
         ? 'Même en été, ta batterie n\'a presque rien stocké : il lui faut plus de soleil en trop'
-        : `Même en été, ta batterie n'a servi qu'à ${Math.round(usage * 100)} % de sa taille : elle est trop grande pour l'instant`,
+        : `Même en été, ta batterie n'a servi qu'à ${Math.round(usage * 100)} % : elle est trop grande pour l'instant`,
       `Ta batterie peut garder ${kwh(cap)}, mais elle ${stocke} par jour : le reste ne sert pas`,
     ] });
   }
-  // À midi, la batterie se remplit puis sert : son plein se lit avant ce qu'elle a donné.
-  if (midi.stock + midi.batterieVersMaison >= cap * 0.95 && midi.panneauxVersReseau >= SEUIL && j.stockee >= SEUIL) {
-    causes.push({ poids: Math.min(midi.panneauxVersReseau, j.achetee) * (m.prix.creux - vente) * JOURS_PAR_TOUR * PART_BON_CHOIX, variantes: [
-      `Ta batterie était pleine à midi : le reste du soleil est parti au réseau pour ${centimes(vente)} le kWh`,
-      `Batterie pleine à midi : ${kwh(midi.panneauxVersReseau)} de soleil en trop vendus chaque jour, pour presque rien`,
+  // En mode « garder », du soleil n'est vendu que si la batterie est pleine à ce moment-là.
+  if (midi.panneauxVersReseau >= SEUIL && j.stockee >= SEUIL) {
+    causes.push({ poids: Math.min(midi.panneauxVersReseau, j.achetee) * (m.prix.creux - vente) * jours * PART_BON_CHOIX, variantes: [
+      `Ta batterie était pleine en journée : le reste du soleil est parti au réseau pour ${centimes(vente)} le kWh`,
+      `Batterie pleine : ${kwh(midi.panneauxVersReseau)} de soleil en trop vendus chaque après-midi, pour presque rien`,
     ] });
   }
   return causes;
 }
 
-/** Toile de fond : les prix, les saisons, ce que le soleil a couvert. */
+// ---------------------------------------------------------------- la toile de fond : prix, saisons, soleil
+
 function remarques(b: BilanSansPhrase, avant: Etat, m: Monde): Cause[] {
   const j = b.jour;
-  const { creux, vente } = m.prix;
+  const { plein, creux, vente } = m.prix;
+  const jours = JOURS[b.saison];
+  const cet = cette(b.saison);
   const causes: Cause[] = [];
-  const ajouter = (parJour: number, ...variantes: string[]) => { causes.push({ poids: parJour * JOURS_PAR_TOUR * PART_REMARQUE, variantes }); };
+  const ajouter = (parJour: number, ...variantes: string[]) => { causes.push({ poids: 0.1 + parJour * jours * PART_REMARQUE, variantes }); };
 
   if (j.vendue >= SEUIL && j.achetee >= SEUIL && vente < creux) {
     ajouter(Math.min(j.vendue, j.achetee) * (creux - vente) * 2,
       `Un kWh vendu te rapporte ${centimes(vente)}, un kWh acheté te coûte au moins ${centimes(creux)} : mieux vaut utiliser ton soleil`,
-      `Tu as vendu ${kwh(j.vendue)} par jour, pour seulement ${euros(Math.max(1, b.recetteVente))} en six mois`);
+      `Utiliser ton soleil rapporte plus que le vendre : ${kwh(j.vendue)} vendus par jour, et seulement ${euros(Math.max(1, b.recetteVente))} ${cet}`);
+  }
+  if (b.recetteVente >= 1 && Math.round(b.recetteVente) < Math.round(b.fraisVente)) {
+    causes.push({ poids: 14, limite: { famille: /contrat de vente/, max: 3 }, variantes: [
+      `Tu as vendu pour ${euros(b.recetteVente)} de soleil ${cet}, mais le contrat de vente coûte ${euros(b.fraisVente)}`,
+      `Vendre un peu ne paie pas : ${euros(b.recetteVente)} de soleil vendu ${cet}, pour ${euros(b.fraisVente)} de contrat de vente`,
+    ] });
   }
   if (j.solaireUtilisee >= SEUIL) {
-    const v = [`Ta maison a utilisé ${kwh(j.solaireUtilisee)} de ton soleil par jour : autant de courant que tu n'as pas acheté`];
-    if (b.gain >= 1) v.push(`Sans ton installation, ces six mois t'auraient coûté ${euros(b.gain)} de plus`);
-    v.push(b.saison === 'hiver' && part(j) < 50
+    const valeur = j.solaireUtilisee * creux;
+    ajouter(valeur, `Ta maison a utilisé ${kwh(j.solaireUtilisee)} de ton soleil par jour : autant de courant que tu n'as pas acheté`);
+    ajouter(valeur * 0.9, b.saison === 'hiver' && part(j) < 50
       ? `Le soleil d'hiver a couvert ${part(j)} % de tes besoins, et tu as acheté le reste`
       : `Ton soleil a couvert ${part(j)} % des besoins de ta maison`);
-    ajouter(j.solaireUtilisee * creux, ...v);
   }
-  const ete = avant.historique.at(-1);
-  if (b.saison === 'hiver' && ete?.saison === 'ete' && !b.choix.achat && ete.jour.produite > j.produite * 1.3) {
-    ajouter(j.solaireUtilisee * creux, `L'hiver, tes panneaux ont produit ${kwh(j.produite)} par jour, contre ${kwh(ete.jour.produite)} l'été dernier`);
+  if (b.gain >= 1) ajouter(b.gain / jours, `Sans ton installation, ${cet} t'aurait coûté ${euros(b.gain)} de plus`);
+  if (b.factureSansPanneaux - b.factureReseau >= 5) {
+    ajouter((0.8 * (b.factureSansPanneaux - b.factureReseau)) / jours,
+      `Tu as acheté pour ${euros(b.factureReseau)} de courant ${cet} : sans panneaux, il en aurait fallu pour ${euros(b.factureSansPanneaux)}`);
   }
-  if (j.produite < SEUIL) causes.push({ poids: 0.001, variantes: [`Tes panneaux n'ont presque rien produit : tu as acheté ${kwh(j.achetee)} par jour`] });
+
+  const passe = avant.historique.at(-1);
+  if (b.saison === 'hiver' && passe?.saison === 'ete' && !b.choix.achat && passe.jour.produite > j.produite * 1.3) {
+    ajouter(j.solaireUtilisee * creux, `L'hiver, tes panneaux ont produit ${kwh(j.produite)} par jour, contre ${kwh(passe.jour.produite)} l'été dernier`);
+  }
+  if (b.saison === 'ete' && passe?.saison === 'hiver' && !b.choix.achat && j.produite > passe.jour.produite * 1.3) {
+    ajouter(j.solaireUtilisee * creux * 0.8, `L'été, tes panneaux ont produit ${kwh(j.produite)} par jour, contre ${kwh(passe.jour.produite)} l'hiver dernier`);
+  }
+
+  // Les heures creuses : quand, combien, et si elles ont bougé.
+  const autres = m.f.heuresCreuses[b.saison === 'ete' ? 'hiver' : 'ete'];
+  if (direPlages(autres) !== direPlages(m.plages) && b.tour > 0) {
+    causes.push({ poids: 5, limite: { famille: /changent de place/, max: 3 }, variantes: [
+      `Tes heures creuses changent de place avec la saison : ${cet}, elles vont ${direPlages(m.plages)}`] });
+  }
+  ajouter(0, `Tes heures creuses, ${cet}, vont ${direPlages(m.plages)} : ${centimes(creux)} le kWh au lieu de ${centimes(plein)}`);
+  const achatCreux = b.flux.reduce((n, f) => n + f.achatCreux, 0);
+  if (j.achetee >= SEUIL && achatCreux >= SEUIL) {
+    ajouter(achatCreux * (plein - creux), `Sur 100 kWh achetés ${cet}, tu en as pris ${Math.round((100 * achatCreux) / j.achetee)} en heures creuses, là où le courant est moins cher`);
+  }
+  ajouter(0, j.produite < SEUIL
+    ? `Tes panneaux n'ont presque rien produit : tu as acheté ${kwh(j.achetee)} par jour`
+    : `Tes panneaux ont produit ${kwh(j.produite)} par jour ${cet}, et ta maison en a consommé ${kwh(j.consommee)}`);
   return causes;
-}
-
-const liste = (noms: string[]): string => (noms.length < 2 ? noms.join('') : `${noms.slice(0, -1).join(', ')} et ${noms[noms.length - 1]}`);
-
-function flux(b: BilanSansPhrase, periode: Periode): FluxPeriode {
-  return b.flux.find((f) => f.periode === periode)!;
 }

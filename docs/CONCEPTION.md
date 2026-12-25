@@ -1,17 +1,38 @@
 # Dans le vert : conception (référence commune)
 
 Petit jeu web français, iPhone d'abord, statique (Vite + TypeScript, sans framework, sans serveur, 0 €).
-20 ans, 40 tours (été, hiver). Le joueur part dans le rouge et doit finir le plus haut possible.
+20 ans, 40 tours (été, hiver), trois familles au choix. Le joueur part dans le rouge et doit finir le plus haut possible.
 
 ## Règles du modèle
-- Un tour = une journée type × ~182,5 jours. Périodes : matin, midi, soir (heures pleines), nuit (heures creuses, moins chère).
-- Le choix « soir » d'un appareil le lance tard, en heures creuses : il est compté dans la période nuit.
+- Un tour = une journée type, répétée toute la saison. Été : avril à octobre, 214 jours. Hiver : novembre à mars, 151 jours. Ce sont les saisons officielles des heures creuses. Ne jamais écrire « six mois ».
+- L'horloge compte 48 demi-heures (`src/moteur/horloge.ts`). Un choix = l'heure de départ d'un appareil, de 0 à 23,5. Il n'y a plus de créneau matin, midi ou nuit.
+- Le prix dépend de la demi-heure et de la famille. Une machine peut être à cheval sur les deux prix. « La nuit, c'est moins cher » n'est pas toujours vrai, « midi, c'est plein tarif » non plus : il faut regarder les horaires.
+- `bilan.flux` résume la journée en 4 périodes (matin 6-11, midi 11-17, soir 17-22, nuit 22-6). C'est pour l'affichage, jamais pour le prix.
 - Départ : 1 panneau (0,5 kWc) + 1 kWh de batterie. Compte de départ = − coût de cette installation.
-- Gain du tour = facture de la même maison SANS panneaux (appareils la nuit) − facture réelle + vente. Il peut être négatif.
-- Achats : panneau = +2 panneaux (1 kWc) ; batterie = +2 kWh ; pilotage = place les appareils au mieux selon la météo réelle. Un achat par tour. Limite de dette.
-- Météo : prévision parfois fausse. En moyenne sur les années, la production doit retomber sur la donnée PVGIS.
-- La voiture électrique arrive vers l'année 5-6. Les panneaux et la batterie vieillissent.
+- Gain du tour = facture de la même maison SANS panneaux (appareils en heures creuses) − facture réelle + vente − frais fixes de vente. Il peut être négatif. L'abonnement est le même des deux côtés, donc absent du gain.
+- Achats : panneau = +2 panneaux (1 kWc) ; batterie = +2 kWh ; pilotage = cherche les meilleures heures selon la météo réelle, sans gâcher la vie de la famille. Un achat par tour. Toit limité à 6 kWc. Limite de dette.
+- Météo : prévision parfois fausse. En moyenne sur les années, la production doit retomber sur `DONNEES.productionAnnuelle`. La courbe du soleil est calculée pour Strasbourg (`soleil.ts`).
+- La voiture électrique arrive l'année 6. Elle ne charge que quand elle est là. Les panneaux et la batterie vieillissent.
 - Bilan toujours équilibré : produite + achetée = consommée + vendue + pertes. La journée est cyclique (stock début = stock fin).
+- Tous les chiffres réels sont dans `src/donnees.ts`, les choix de jeu dans `hypotheses.ts`, `famille.ts`, `foyers.ts` et `src/evenements/`.
+
+## Les trois familles (`src/moteur/foyers.ts`)
+Personnes inventées. Leurs heures creuses copient trois exemples publiés par la CRE. Le joueur en choisit une au début.
+
+| Famille | Heures creuses l'été | L'hiver | Ce qui la rend différente |
+|---|---|---|---|
+| Nora, Paul et Lili (`martin`) | 1 h à 6 h, 12 h 30 à 15 h 30 | 22 h à 6 h | La maison est vide la journée. Lili se couche tôt. |
+| Josette et Marcel (`weber`) | 23 h à 7 h | 23 h à 7 h | Toujours là, sieste de 13 h à 14 h 30, aucune heure creuse au soleil. |
+| Awa, Moussa et Inès (`diallo`) | 1 h 30 à 7 h, 14 h à 16 h 30 | pareil | Awa travaille la nuit et dort de 9 h à 15 h. Sa voiture n'est pas là la nuit. |
+
+- La machine fait du bruit pendant 2 h : elle réveille ceux qui dorment à ce moment-là, de jour comme de nuit.
+- Le moral va de 0 à 100. En forme : 5 % de courant en moins le soir. Fatiguée : 15 % en plus. À bout : 35 % en plus, et la famille refuse les heures pénibles. Tout cela est inventé pour le jeu.
+
+## L'eau chaude (`src/moteur/eau.ts`)
+- Une fois chaud, le ballon sert le matin ET le soir. Chauffer la nuit ou l'après-midi marche aussi bien : c'est vrai en vrai, ne pas l'inverser.
+- Ce sont les litres qui comptent. Chaque douche ou bain en prend. La dernière personne avant la chauffe suivante risque l'eau tiède ou froide.
+- L'hiver, l'eau du réseau est plus froide : la réserve est plus courte et la chauffe plus longue.
+- Les ballons de Nora et d'Awa (150 litres) sont un peu justes exprès, sinon l'heure ne compterait pas. À dire dans « Comment c'est calculé ».
 
 ## Identité : « l'affiche d'Alsace et le vieux compteur »
 - Affiche de tourisme peinte, aplats chauds, grain de papier léger, maison à colombages de l'est de la France, Vosges au loin, cigogne discrète.
@@ -21,36 +42,26 @@ Petit jeu web français, iPhone d'abord, statique (Vite + TypeScript, sans frame
 - Polices auto-hébergées (@fontsource) : Grandstander (titres, chiffres), Atkinson Hyperlegible (texte).
 - Interdits : cartes blanches arrondies empilées, dégradés violets, tableaux de bord, émojis comme icônes, tirets longs dans les textes.
 
-## Étape 2 (en cours) : un tour jouable
-Matin (météo, appareils, batterie) → journée d'environ 4 s, à passer d'un toucher → soir (compteur, énergies, phrase) → jour suivant.
-L'essai s'arrête après l'été et l'hiver de l'année 1. Achats, événements et écran de fin : étape 3, après le test de l'utilisateur.
-Le premier tour apprend à jouer : la machine seule, puis le ballon et la batterie au tour suivant.
+## Déroulé
+Choix de la famille → 40 tours → écran de fin. La partie complète est la version livrée.
+Un tour : événement s'il y en a un → matin (météo prévue, heures des appareils, batterie, achat) → journée d'environ 4 s, à passer d'un toucher → soir (compteur, énergies, phrase).
+Une nouveauté à la fois : machine au tour 1, chauffe-eau au tour 2, batterie au tour 3, achats au tour 4, voiture quand elle arrive. La batterie n'a que deux réglages : stocker ou vendre.
+Le matin, un ruban de 0 h à 24 h montre les heures creuses, le soleil et les contraintes ; on y fait glisser chaque appareil.
 Cible : 390 × 844, tenu d'une main, boutons en bas, zones ≥ 44 px, safe-area, prefers-reduced-motion.
 
-## Propriété des fichiers (essaim) : n'écris QUE dans ta zone
-| Agent | Zone | Exporte |
-|---|---|---|
-| moteur | src/moteur/ (sauf types.ts, phrases.ts), tests/moteur.test.ts | API de src/moteur/index.ts |
-| phrases | src/moteur/phrases.ts, tests/phrases.test.ts | `phraseDuBilan(b: Omit<Bilan,'phrase'>, avant: Etat): string` |
-| evenements | src/evenements/, tests/evenements.test.ts | `tirerEvenement(etat: Etat, alea: () => number): Evenement \| null` et `effetEvenement(etat: Etat, optionId: string): EffetEvenement` |
-| strategies | src/strategies/, outils/, tests/strategies.test.ts | `bonneStrategie(graine: number): { comptes: number[]; choix: Choix[] }`, `decisionsCles(historique: Bilan[], graine: number): { tour: number; titre: string; texte: string; impact: number }[]` (2 éléments) |
-| scene | src/scene/ (sauf types.ts) | `creerScene(hote)` |
-| interface | index.html, src/main.ts, src/ui/ (sauf compteur.ts, calcul.ts) | application |
-| compteur | src/ui/compteur.ts, src/ui/compteur.css | `creerCompteur(hote: HTMLElement): { regler(euros: number): void; animer(vers: number, dureeMs?: number): Promise<void>; vitesse(v: number): void; celebrer(): Promise<void> }` |
-| calcul | src/ui/calcul.ts, src/ui/calcul.css | `creerPageCalcul(hote: HTMLElement, fermer: () => void): void` |
-| fin | src/fin/ | `creerEcranFin(hote: HTMLElement, o: { etat: Etat; bonne: number[]; decisions: {tour:number;titre:string;texte:string;impact:number}[]; rejouer(): void; partager(): void }): void` |
-| sons | src/son/, src/partage/ | `sons: { actif: boolean; basculer(): boolean; jouer(nom: 'clic'\|'matin'\|'journee'\|'gain'\|'perte'\|'achat'\|'vert'): void }` ; `partagerResultat(etat: Etat): Promise<'partage'\|'copie'\|'annule'>` |
-| donnees | src/donnees.ts (valeurs et sources, noms des clés figés), docs/SOURCES.md | `DONNEES` |
+## « Comment c'est calculé » (`src/ui/calcul.ts`)
+- Répond d'abord aux trois questions du joueur : les prix sont-ils vrais, et l'abonnement, et à 6 h ? Le reste est dans des sections repliées.
+- Prix et énergies viennent de `DONNEES`, horaires de `FOYERS`. Les règles des heures creuses et du bruit sont écrites dans la page, avec leur source (`REGLES`).
+- Chaque source dit comment elle a été lue : sur la page, dans un extrait, ou choix du jeu.
+- « Ce n'est pas un conseil financier » reste visible en haut et en bas.
+- Une règle du modèle change : relire cette page et `docs/SOURCES.md`.
 
-`EffetEvenement = { facteurProduction: number; facteurConsoSoir: number; hausseprix: number; facteurBatterie: number; batterieRemplacee: boolean; cout: number }` (valeurs neutres : 1, 1, 0, 1, false, 0), défini dans src/evenements/types.ts par l'agent evenements.
-Pas de commit, pas de npm install, pas de push : la session principale s'en charge.
-Une définition manquante chez un voisin : code contre le contrat, avec une donnée factice locale dans tes tests ou une page de démo hors du dépôt.
-
-## La famille (ajout après le premier test)
-
-Lili, Paul et Nora vivent dans la maison. Chacun est lié à un appareil : la machine réveille Lili, le chauffe-eau fait la douche de Paul, Nora part travailler en voiture. Leur moral (0 à 100, `src/moteur/famille.ts`) change en direct avec les choix du matin.
-
-- En forme : 5 % de courant en moins le soir. Fatiguée : 15 % en plus. À bout : 35 % en plus, et la famille refuse les heures pénibles.
-- Un chauffe-eau lancé la nuit donne une douche chaude au réveil : c'est vrai en vrai, ne pas l'inverser.
-- Le créneau `soir` du code s'affiche « Nuit ». La batterie n'a que deux réglages : stocker ou vendre.
-- Un appareil nouveau à la fois : machine, puis chauffe-eau, puis batterie.
+## Où est quoi
+| Dossier | Rôle |
+|---|---|
+| `src/donnees.ts` | chiffres réels, sources, dates |
+| `src/moteur/` | calcul, sans affichage ; surface publique dans `index.ts` |
+| `src/evenements/` | canicule, hiver gris, hausse des prix, panne, batterie fatiguée |
+| `src/strategies/`, `outils/` | parties simulées, équilibre, décisions clés de l'écran de fin |
+| `src/scene/`, `src/ui/`, `src/fin/` | affichage |
+| `src/son/`, `src/partage/` | sons, image et texte à partager |

@@ -30,9 +30,19 @@ function garderChoix(): void {
   }
 }
 
+/** Un vieux Safari peut lever une erreur ou ne rien renvoyer au lieu d'une promesse. */
+async function regler(ordre: 'resume' | 'suspend'): Promise<void> {
+  try {
+    await ctx?.[ordre]();
+  } catch {
+    // Refusé hors d'un geste, ou contexte fermé : le prochain toucher réessaiera.
+  }
+}
+
 /** À n'appeler que dans un geste de l'utilisateur. */
 function reveiller(): void {
   if (!actif) return;
+  if (ctx?.state === 'closed') ctx = sortie = journee = null;
   try {
     if (!ctx) {
       const Contexte = window.AudioContext
@@ -46,7 +56,8 @@ function reveiller(): void {
       sortie.gain.value = VOLUME;
       sortie.connect(limiteur).connect(ctx.destination);
     }
-    if (ctx.state !== 'running') void ctx.resume().catch(() => undefined);
+    // 'suspended', ou 'interrupted' sur iOS après un appel ou un verrouillage.
+    if (ctx.state !== 'running') void regler('resume');
   } catch {
     ctx = null; // Pas de son : le jeu continue sans.
     sortie = null;
@@ -89,7 +100,7 @@ export const sons = {
       sons.jouer('clic');
     } else {
       couperJournee();
-      void ctx?.suspend().catch(() => undefined);
+      void regler('suspend');
     }
     return actif;
   },
@@ -103,8 +114,8 @@ export const sons = {
         return;
       }
       const demande = performance.now();
-      void ctx.resume().then(() => {
-        if (performance.now() - demande < RETARD_MAX_MS) lancer(nom);
+      void regler('resume').then(() => {
+        if (ctx?.state === 'running' && performance.now() - demande < RETARD_MAX_MS) lancer(nom);
       }).catch(() => undefined);
     } catch {
       // Un son qui échoue ne doit jamais bloquer un tour.
@@ -124,8 +135,7 @@ if (typeof document !== 'undefined') {
     document.addEventListener(geste, reveiller, { capture: true, passive: true });
   }
   document.addEventListener('visibilitychange', () => {
-    if (!ctx) return;
-    if (document.hidden) void ctx.suspend().catch(() => undefined);
-    else if (actif) void ctx.resume().catch(() => undefined);
+    if (document.hidden) void regler('suspend');
+    else if (actif) void regler('resume');
   });
 }

@@ -150,22 +150,22 @@ export function creerCourbe(hote: HTMLElement, r: Resume, bonneBrute: number[]):
 
     // étiquettes posées directement dans le tracé, là où elles ne coupent aucune courbe
     const posees: Boite[] = [];
+    const tiges = r.achats.map((a) => ({ x: X(a.point), y: Y(r.comptes[a.point]), l: 1, h: HAUTEUR }));
     const cotes = [r.comptes, bonne].flatMap((v) => v.slice(1).flatMap((c, i) => [0, 0.34, 0.67, 1].map((t) => ({ x: X(i + t), y: Y(v[i] + (c - v[i]) * t) }))));
-    const poser = (texte: string, corps: number, essais: { x: number; y: number; ancre: 'start' | 'middle' | 'end' }[], classe: string, forcer = false): string => {
+    const poser = (texte: string, corps: number, essais: { x: number; y: number; ancre: 'start' | 'middle' | 'end' }[], classe: string): string => {
       const l = texte.length * corps * 0.56;
-      for (const e of essais) {
+      // d'abord loin de tout, sinon en travers d'une tige d'achat, qui reste lisible derrière le texte
+      for (const obstacles of tiges.length ? [tiges, []] : [[]]) for (const e of essais) {
         const boite = { x: e.ancre === 'start' ? e.x : e.ancre === 'end' ? e.x - l : e.x - l / 2, y: e.y - corps * 0.85, l, h: corps * 1.15 };
         const dedans = boite.x >= GOUTTIERE + 2 && boite.x + l <= x1 + 6 && boite.y >= HAUT && boite.y + boite.h <= bas;
         const surZero = boite.y - 2 < zero && boite.y + boite.h + 1 > zero;
         const large = { x: boite.x - 3, y: boite.y - 3, l: l + 6, h: boite.h + 6 };
-        if (!dedans || surZero || posees.some((q) => touche(q, large)) || cotes.some((c) => touche({ x: c.x, y: c.y, l: 0.1, h: 0.1 }, large))) continue;
+        if (!dedans || surZero || obstacles.some((q) => touche(q, large)) || posees.some((q) => touche(q, large)) || cotes.some((c) => touche({ x: c.x, y: c.y, l: 0.1, h: 0.1 }, large))) continue;
         posees.push(boite);
         return `<text x="${e.x}" y="${e.y}" text-anchor="${e.ancre}" class="${classe}" font-size="${corps}">${texte}</text>`;
       }
-      // rien de libre : mieux vaut une étiquette qui coupe une ligne qu'une ligne sans nom
-      if (!forcer) return '';
-      const e = essais[0];
-      return `<text x="${Math.min(Math.max(e.x, GOUTTIERE + l / 2 + 4), x1 - l / 2)}" y="${Math.min(Math.max(e.y, HAUT + corps), bas - 5)}" text-anchor="middle" class="${classe}" font-size="${corps}">${texte}</text>`;
+      // rien de libre : pas d'étiquette plutôt qu'une courbe coupée, la légende dit déjà quel trait est lequel
+      return '';
     };
     const surLigne = (v: number[], autre: number[]) => {
       const essais: { x: number; y: number; ancre: 'start' | 'middle' | 'end'; note: number }[] = [];
@@ -204,8 +204,8 @@ export function creerCourbe(hote: HTMLElement, r: Resume, bonneBrute: number[]):
     ]);
     if (zero - HAUT > 24) etiquettes += poser('dans le vert', 14, coins(HAUT, zero), 'fin-etiquette fin-etiquette-vert');
     if (bas - zero > 24) etiquettes += poser('dans le rouge', 14, coins(zero, bas).reverse(), 'fin-etiquette fin-etiquette-rouge');
-    if (bonne.length) etiquettes += poser('bonne stratégie', 14, surLigne(bonne, r.comptes), 'fin-etiquette fin-etiquette-bonne', true);
-    etiquettes += poser('toi', 16, surLigne(r.comptes, bonne), 'fin-etiquette', true);
+    if (bonne.length) etiquettes += poser('bonne stratégie', 14, surLigne(bonne, r.comptes), 'fin-etiquette fin-etiquette-bonne');
+    etiquettes += poser('toi', 16, surLigne(r.comptes, bonne), 'fin-etiquette');
 
     const annees = [0, 10, 20, 30, 40].map((q) => `<text x="${q === 40 ? x1 + 4 : X(q)}" y="${yAnnees}" text-anchor="${q === 40 ? 'end' : 'middle'}" class="fin-axe">${q ? `${q / 2} ans` : 'départ'}</text>`
       + `<path d="M${X(q)} ${bas}v5" class="fin-graduation"/>`).join('');
@@ -251,7 +251,7 @@ ${grille}
     if (!zone.isConnected) { suivi.disconnect(); return; }
     if (zone.clientWidth === largeur) return;
     largeur = zone.clientWidth;
-    dessiner(false);
+    requestAnimationFrame(() => dessiner(false));
   });
   suivi.observe(zone);
 }

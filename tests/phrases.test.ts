@@ -1,249 +1,380 @@
 import { describe, expect, it } from 'vitest';
-import { LONGUEUR_MAX, phraseDuBilan } from '../src/moteur/phrases';
-import { choixParDefaut, jouer, nouvellePartie, offres } from '../src/moteur/index';
+import { LONGUEUR_MAX, TOURS_SANS_REPETER, phraseDuBilan } from '../src/moteur/phrases';
+import {
+  FOYERS, accepter, appareilDuFoyer, bruit, choixParDefaut, dansPlages, direHeure, douchesDuJour, empechement, humeur, jouer,
+  nouvellePartie, offres, penible, recouvrement,
+} from '../src/moteur/index';
 import { compterEuros, factureReference } from '../src/moteur/economie';
-import { consommationDuJour, multiplier, simulerJournee, totaliser } from '../src/moteur/energie';
-import { accepter, facteurFamille } from '../src/moteur/famille';
+import { consommationDuJour, pasCreux, repartirProduction, simulerJournee } from '../src/moteur/energie';
+import { facteurFamille } from '../src/moteur/famille';
 import { effetEvenement } from '../src/evenements/index';
-import type { Appareil, Bilan, Choix, Creneau, Etat, Evenement, FluxPeriode, Meteo, ModeBatterie, Saison, TypeEvenement } from '../src/moteur/types';
+import type { Appareil, Bilan, Choix, Etat, FoyerId, Heure, ModeBatterie } from '../src/moteur/types';
 
-const APPAREILS: Appareil[] = ['machine', 'ballon', 'voiture'];
-const CRENEAUX: Creneau[] = ['matin', 'midi', 'soir'];
-type Trois = [matin: number, midi: number, soir: number];
-interface Options {
-  prod?: Trois; appareils?: Partial<Record<Appareil, Creneau>>; reel?: Partial<Record<Appareil, Creneau>>;
-  mode?: ModeBatterie; cap?: number; neuve?: number; tour?: number; prevue?: Meteo; meteo?: Meteo;
-  achat?: Choix['achat']; depense?: number; compte?: number; pilotage?: boolean; voiture?: boolean;
-  evenement?: Evenement; option?: string; historique?: Bilan[]; vert?: boolean; moral?: number;
+const IDS: FoyerId[] = ['martin', 'weber', 'diallo'];
+const TOUS: Appareil[] = ['machine', 'ballon', 'voiture'];
+type Heures = Record<Appareil, Heure>;
+const nette = (p: string): string => p.replace(/[\u00a0\u202f]/g, ' ');
+const empreinte = (p: string): string => nette(p).replace(/minuit|\d+ h( \d\d)?/g, '#h').replace(/\d[\d ,]*/g, '#');
+
+// ---------------------------------------------------------------- le relecteur : il refait les calculs de son côté
+
+/** Le gain et les achats du même tour, avec d'autres heures ou un autre réglage de batterie. */
+function refaire(b: Bilan, avant: Etat, heures: Partial<Heures> = {}, mode: ModeBatterie = b.choix.batterie) {
+  const effet = effetEvenement(avant, b.choix.evenement ?? '');
+  const prix = { plein: avant.prixPlein * (1 + effet.hausseprix), creux: avant.prixCreux * (1 + effet.hausseprix), vente: avant.prixVente };
+  const capacite = (effet.batterieRemplacee ? avant.batterieNeuve : avant.batterie * effet.facteurBatterie) + (b.choix.achat === 'batterie' ? 2 : 0);
+  const conso = consommationDuJour(b.foyer, b.saison, { ...b.heures, ...heures }, avant.voiture, effet.facteurConsoSoir * facteurFamille(avant.moral));
+  const j = simulerJournee(repartirProduction(b.saison, b.jour.produite), conso, pasCreux(b.foyer, b.saison), capacite, mode);
+  return { ...compterEuros(j, b.saison, factureReference(b.foyer, b.saison, avant.voiture, prix), prix), vendu: j.vendu, plein: j.achatPlein, prix, capacite };
 }
 
-/** Un bilan fabriqué à la main : la production est donnée, les flux viennent du moteur d'énergie. Tour 3 par défaut. */
-function cas(o: Options = {}): { b: Omit<Bilan, 'phrase'>; avant: Etat } {
-  const tour = o.tour ?? 2;
-  const saison: Saison = tour % 2 ? 'hiver' : 'ete';
-  const mode = o.mode ?? 'garder';
-  const batterie = o.cap ?? 1;
-  const voiture = o.voiture ?? false;
-  const appareils: Choix['appareils'] = { machine: 'soir', ballon: 'soir', voiture: 'soir', ...o.appareils };
-  const meteo = o.meteo ?? 'soleil';
-  const meteoPrevue = o.prevue ?? meteo;
-  const compte = o.compte ?? -1500;
-  const avant: Etat = {
-    graine: 1, tour, compte, puissance: 1.5, panneaux: 3, batterie, batterieNeuve: o.neuve ?? batterie, pilotage: o.pilotage ?? false, moral: o.moral ?? 60,
-    voiture, prixPlein: 0.2142, prixCreux: 0.1589, prixVente: 0.011, prevision: { meteo: meteoPrevue, confiance: 0.7 },
-    evenement: o.evenement ?? null, anneeVert: null, historique: o.historique ?? [], interne: {},
-  };
-  const effet = effetEvenement(avant, o.option ?? '');
-  const capacite = batterie * effet.facteurBatterie + (o.achat === 'batterie' ? 2 : 0);
-  const [matin, midi, soir] = o.prod ?? [0.5, 1.5, 0.3];
-  const flux = simulerJournee({ matin, midi, soir, nuit: 0 }, consommationDuJour(saison, { ...appareils, ...o.reel }, voiture, effet.facteurConsoSoir * facteurFamille(o.moral ?? 60)), capacite, mode);
-  const jour = totaliser(flux);
-  const prix = { plein: 0.2142 * (1 + effet.hausseprix), creux: 0.1589 * (1 + effet.hausseprix), vente: 0.011 };
-  const argent = compterEuros(flux, factureReference(saison, voiture, prix), prix);
-  const depense = o.depense ?? effet.cout;
-  return {
-    avant,
-    b: {
-      moralAvant: 60, moralApres: 60, tour, annee: Math.floor(tour / 2) + 1, saison, meteoPrevue, meteo, flux, jour, semestre: multiplier(jour, 182.5), ...argent, depense,
-      choix: { appareils, batterie: mode, achat: o.achat ?? null, evenement: o.option ?? null },
-      compteAvant: compte, compteApres: compte + argent.gain - depense, passageAuVert: o.vert ?? false,
-    },
-  };
-}
-const nette = (p: string) => p.replace(/\u00a0/g, ' ');
-const phrase = (o: Options = {}) => { const { b, avant } = cas(o); return nette(phraseDuBilan(b, avant)); };
-const evt = (type: TypeEvenement, ...options: [string, number][]): Evenement =>
-  ({ type, titre: 't', texte: 't', options: options.map(([id, cout]) => ({ id, titre: id, detail: id, cout })) });
-const CANICULE = evt('canicule', ['canicule-clim', 0], ['canicule-ventilateur', 25]);
-const GRISAILLE = evt('hiver-gris', ['gris-film', 25], ['gris-rien', 0]);
-const HAUSSE = evt('hausse-prix', ['prix-veilles', 20], ['prix-laisser', 0]);
-const PANNE = evt('panne', ['panne-reparer', 450], ['panne-attendre', 0]);
+const H = '(minuit|\\d+ h(?: \\d\\d)?)';
+const E = '(\\d[\\d ]*) €';
+const lireHeure = (s: string): Heure => (s === 'minuit' ? 0 : Number(s.split(' ')[0]) + (s.endsWith('30') ? 0.5 : 0));
+const lireEuros = (s: string): number => Number(s.replace(/ /g, ''));
+const NOMS: [Appareil, RegExp][] = [['machine', /machine/i], ['ballon', /chauffe-eau|chauffer l'eau|chauffant|ballon|(a eu|pour) l'eau|[Dd]ouche|Bain|n'a plus assez/i], ['voiture', /voiture/i]];
 
 function bienFormee(p: string): void {
   expect(p.length, p).toBeLessThanOrEqual(LONGUEUR_MAX);
   expect(p, p).toMatch(/^[A-ZÀ-Ý][^.!?\n]*\.$/);
-  expect(p, p).not.toMatch(/[—–]|\p{Extended_Pictographic}|kWc|autoconso|undefined|\bNaN\b|Infinity|(qu'à|que|environ) 0 (kWh|€|%)/iu);
+  expect(p, p).not.toMatch(/[—–]|\p{Extended_Pictographic}|kWc|autoconso|undefined|null|\bNaN\b|Infinity|six mois|semestre|de [AI][nw]|  /iu);
+  expect(p, p).not.toMatch(/(?<![\d,])0 (kWh|€|%)/);
 }
 
-const PB: Trois = [0.4, 1.5, 0.2];
-const PS: Trois = [0.6, 5.2, 0.4];
-const GRIS: Trois = [0.2, 0.8, 0.1];
-const GRAND: Trois = [2, 9, 1];
-const CAS: [string, Options, RegExp][] = [
-  // Les deux premiers tours
-  ['tour 1, machine à midi', { tour: 0, appareils: { machine: 'midi' } }, /^À midi, ton seul panneau n'a pas suffi : la nuit coûte \d+ € de moins, mais ta machine aurait réveillé la famille\.$/],
-  ['tour 1, machine le matin', { tour: 0, appareils: { machine: 'matin' } }, /^Ta machine a tourné le matin, avant le gros du soleil : .* au prix fort\.$/],
-  ['tour 1, machine la nuit', { tour: 0 }, /^Ta machine a tourné la nuit : \d+ € gagnés .* mais la famille a mal dormi\.$/],
-  ['tour 2, chauffe-eau à midi', { tour: 1, prod: GRIS, appareils: { ballon: 'midi' } }, /^En hiver, ton panneau est trop petit pour ton chauffe-eau à midi/],
-  ['tour 2, chauffe-eau le matin', { tour: 1, prod: GRIS, appareils: { ballon: 'matin' } }, /^Ton chauffe-eau a chauffé le matin, presque sans soleil/],
-  ['tour 2, peu de soleil pour la batterie', { tour: 1, prod: GRIS }, /bon choix, car l'hiver ton panneau laisse très peu de soleil en trop/],
-  ['tour 2, deux bons choix', { tour: 1, prod: [0.3, 1.6, 0.1] }, /deux bons choix pour l'hiver/],
-  ['tour 2, surplus vendu', { tour: 1, prod: [0.3, 1.7, 0.1], mode: 'vendre' }, /^Bonne heure pour le chauffe-eau, mais ton soleil vendu ne rapporte que 1 centime/],
-  // Les appareils
-  ['machine le soir, surplus vendu à midi', { prod: [0.5, 2.2, 0.3], mode: 'vendre', cap: 0, tour: 6 }, /^Ta machine a tourné la nuit : tu as acheté du courant alors que tu en avais vendu à midi\.$/],
-  ['chauffe-eau à midi au soleil', { prod: GRAND, appareils: { ballon: 'midi', machine: 'midi' }, cap: 0 }, /ton chauffe-eau.*(midi|payé)/i],
-  ['chauffe-eau à midi sans assez de soleil', { tour: 4, prod: GRIS, meteo: 'gris', appareils: { ballon: 'midi' } }, /chauffe-eau( a chauffé)? .*(midi sans assez de soleil|la nuit)|Pas assez de soleil à midi pour ton chauffe-eau/],
-  ['chauffe-eau et voiture à midi un jour gris', { tour: 12, prod: GRIS, voiture: true, meteo: 'gris', appareils: { ballon: 'midi', voiture: 'midi' } }, /^Chauffe-eau et voiture à midi, c'était trop pour ton soleil : tu as acheté \d+(,\d)? kWh par jour au prix fort\.$/],
-  ['prévision trop belle', { prod: PB, meteo: 'gris', prevue: 'soleil', appareils: { ballon: 'midi' }, cap: 0 }, /plus timide que prévu/],
-  ['prévision trop sombre', { prod: PS, meteo: 'soleil', prevue: 'gris', cap: 0, appareils: { machine: 'midi' } }, /plus beau que prévu/],
-  ['appareil le matin au prix fort', { prod: GRAND, appareils: { ballon: 'matin' }, cap: 0 }, /soleil en trop/],
-  ['voiture le soir', { prod: [3, 14, 1], voiture: true, cap: 0 }, /voiture/],
-  // La batterie
-  ['surplus vendu, batterie au repos', { prod: [1, 7, 1], mode: 'vendre', cap: 5, appareils: { machine: 'midi', ballon: 'midi' }, tour: 6 }, /vendu ton soleil 1 centime le kWh et racheté du courant à 21 centimes/],
-  ['batterie vide en hiver', { prod: GRIS, tour: 5, cap: 8 }, /peu remplie|presque rien pour ta batterie|en hiver : ta batterie/],
-  ['batterie trop grosse', { prod: GRAND, cap: 14, appareils: { ballon: 'midi', machine: 'midi' } }, /trop grande pour l'instant|le reste ne sert pas/],
-  // Les achats
-  ['batterie neuve en mode vendre', { achat: 'batterie', depense: 1400, mode: 'vendre', prod: GRAND }, /^Ta nouvelle batterie coûte 1.400 €.* pas encore servi/],
-  ['batterie neuve en mode vendre, rechute', { achat: 'batterie', depense: 1400, mode: 'vendre', prod: GRAND, compte: 100 }, /^Ta nouvelle batterie te replonge dans le rouge \(1.400 €\).* pas encore servi/],
-  ['achat qui replonge', { achat: 'batterie', depense: 1400, compte: 100 }, /^Ta nouvelle batterie te replonge dans le rouge : 1.400 €/],
-  ['panneaux dont le surplus est vendu', { achat: 'panneau', depense: 2000, prod: GRAND }, /^Tes nouveaux panneaux coûtent 2.000 € : sur 12 kWh produits par jour/],
-  ['achat en étant déjà dans le rouge', { achat: 'panneau', depense: 2000 }, /^Tes nouveaux panneaux coûtent 2.000 €/],
-  ['achat en restant dans le vert', { achat: 'pilotage', depense: 500, compte: 3000 }, /tu restes quand même dans le vert/],
-  ['passage au vert', { compte: -10, vert: true, prod: GRAND }, /^Te voilà dans le vert/],
-  // La famille
-  ['famille fatiguée', { tour: 6, moral: 35, appareils: { machine: 'midi' } }, /^Ta famille est fatiguée/],
-  ['machine la nuit', { tour: 6, prod: GRIS, meteo: 'gris' }, /machine la nuit/],
-  // Le pilotage
-  ['pilotage qui corrige', { pilotage: true, prod: GRIS, cap: 0, appareils: { ballon: 'midi' }, reel: { ballon: 'soir' } }, /^Ton pilotage a lancé ton chauffe-eau la nuit plutôt qu'à midi : \d+ € de mieux/],
-  ['pilotage et météo', { pilotage: true, cap: 0, prod: GRIS, prevue: 'soleil', meteo: 'gris' }, /La météo s'est trompée, mais ton pilotage/],
-  // Les événements
-  ['canicule, clim', { evenement: CANICULE, option: 'canicule-clim' }, /^Canicule : la clim t'a pris environ \d+ € de courant de plus qu'un ventilateur à 25 €/],
-  ['canicule, ventilateur', { evenement: CANICULE, option: 'canicule-ventilateur' }, /^Canicule : ton ventilateur à 25 € t'a évité environ \d+ € de courant pour la clim/],
-  ['hiver gris, film', { tour: 3, prod: GRIS, evenement: GRISAILLE, option: 'gris-film' }, /^Hiver gris : ton film .* évité environ \d+ € de courant le soir/],
-  ['hiver gris, rien', { tour: 3, prod: GRIS, evenement: GRISAILLE, option: 'gris-rien' }, /^Hiver gris : /],
-  ['hausse, veilles', { tour: 5, evenement: HAUSSE, option: 'prix-veilles' }, /^Le courant augmente : .* environ \d+ €/],
-  ['hausse, laisser', { evenement: HAUSSE, option: 'prix-laisser' }, /^Le courant augmente : /],
-  ['panne réparée', { evenement: PANNE, option: 'panne-reparer', depense: 450 }, /^Onduleur remplacé pour 450 €/],
-  ['panne en attente', { evenement: PANNE, option: 'panne-attendre' }, /attendre t'a fait perdre environ \d+ €|^Panne pas encore réparée : environ \d+ €/],
-  ['batterie ménagée', { cap: 2, evenement: evt('batterie-vieillit', ['batterie-menager', 0]), option: 'batterie-menager' }, /garde 1,6 kWh au lieu de 2 kWh/],
+/** Les conseils : « à telle heure, tu aurais eu tant de plus ». */
+const CONSEILS = [
+  new RegExp(`à ${H}, (?:en (?:partie en )?heures creuses, )?tu aurais eu ${E} de plus`, 'i'),
+  new RegExp(`à ${H}(?: plutôt qu'à ${H})?, (?:ta|ton) [\\w-]+ t'aurait rapporté ${E} de plus`, 'i'),
+  new RegExp(`à ${H}, (?:ta|ton) [\\w-]+ aurait utilisé du soleil que tu as vendu(?: :|, soit) ${E} de plus`, 'i'),
+  new RegExp(`à ${H}, (?:elle|il) aurait eu ton soleil en trop : ${E} de plus`, 'i'),
+  new RegExp(`à ${H}, personne ne dort, et tu aurais eu ${E} de plus`, 'i'),
+  new RegExp(`à ${H}, c'était (?:plus calme, et )?${E} de mieux`, 'i'),
+  new RegExp(`(?:partant|chauffant) à ${H}, (?:chacun avait de l'eau chaude, et tu gagnais|tu aurais eu) ${E} de plus`, 'i'),
+  new RegExp(`(?:ta|ton) [\\w-]+ à ${H} t'aurait rapporté ${E} de plus`, 'i'),
+];
+/** Les heures proposées sans chiffre : elles doivent aussi être vivables. */
+const HEURES_PROPOSEES = [
+  new RegExp(`à ${H}, tu gagnais (?:presque )?autant`, 'i'), new RegExp(`s'en servir à ${H}`, 'i'), new RegExp(`chauffant à ${H}, chacun avait`, 'i'),
 ];
 
-describe('phraseDuBilan', () => {
-  it.each(CAS)('%s', (_nom, o, attendu) => {
-    const { b, avant } = cas(o);
-    const p = nette(phraseDuBilan(b, avant));
-    expect(p).toMatch(attendu);
-    bienFormee(p);
-    veridique(p, b, avant);
+/** Relit la phrase et contrôle toutes ses affirmations. Rend le nombre d'affirmations contrôlées. */
+function veridique(brut: string, b: Bilan, avant: Etat): number {
+  const p = nette(brut);
+  const f = FOYERS[b.foyer];
+  const auto = avant.pilotage || b.choix.achat === 'pilotage';
+  const actuel = refaire(b, avant);
+  expect(actuel.gain, 'le relecteur retrouve le gain du bilan').toBeCloseTo(b.gain, 6);
+  let n = 0;
+  const si = (motif: RegExp, controle: (m: RegExpExecArray) => void): void => { const m = motif.exec(p); if (m) { n++; controle(m); } };
+  const vrai = (motif: RegExp, ok: () => boolean): void => si(motif, () => expect(ok(), p).toBe(true));
+  const autour = (dit: string, reel: number): void => { expect(Math.abs(lireEuros(dit) - Math.abs(reel)), `${p} (réel : ${reel})`).toBeLessThanOrEqual(0.51); };
+  const cite = NOMS.filter(([, r]) => r.test(p)).map(([a]) => a);
+  const a = cite[0]!;
+  const creuses = (x: Appareil, h: Heure): number => recouvrement(h, appareilDuFoyer(f, x, b.saison).duree, f.heuresCreuses[b.saison]);
+  const duree = (x: Appareil): number => appareilDuFoyer(f, x, b.saison).duree;
+  const surplusVendu = (x: Appareil, h: Heure): boolean => actuel.vendu - refaire(b, avant, { [x]: h }).vendu > 0.1;
+
+  // 1. Aucun conseil pénible ou impossible, et chaque montant est le bon.
+  const proposer = (x: Appareil, h: Heure): void => {
+    const dernierRecours = { moral: 0, foyer: b.foyer };
+    expect(empechement(dernierRecours, x, b.saison, h), `${p} : heure impossible`).toBeNull();
+    expect(penible(b.foyer, x, b.saison, h), `${p} : heure pénible`).toBe(false);
+    if (x === 'machine') expect(bruit(b.foyer, h), `${p} : quelqu'un dort`).toEqual([]);
+    if (x === 'ballon' && !/aurait eu l'eau|aurait été pour/.test(p)) {
+      const pires = douchesDuJour(b.foyer, b.saison, h).filter((d, i) => d.eau !== 'chaude' && b.douches[i]!.eau === 'chaude');
+      expect(pires, `${p} : une douche refroidit sans que ce soit dit`).toEqual([]);
+    }
+  };
+  const pasUnConseil = /mais elle aurait réveillé/.test(p);
+  if (!pasUnConseil) for (const r of CONSEILS) si(r, (m) => {
+    const x = /^Machine et .* en même temps|et (machine|chauffe-eau|voiture) en même temps/.test(p) ? NOMS.find(([, q]) => q.test(p.split(' : ')[1]!))![0] : a;
+    const h = lireHeure(m[1]!);
+    proposer(x, h);
+    autour(m[m.length - 1]!, refaire(b, avant, { [x]: h }).gain - b.gain);
+  });
+  for (const r of HEURES_PROPOSEES) si(r, (m) => {
+    const h = lireHeure(m[1]!);
+    proposer(a, h);
+    expect(refaire(b, avant, { [a]: h }).gain, p).toBeGreaterThan(b.gain - 3);
   });
 
-  it('au premier tour, ne parle pas d\'un chauffe-eau que le joueur n\'a pas encore réglé', () => {
-    for (let g = 1; g <= 60; g++) for (const machine of CRENEAUX) {
-      const e = nouvellePartie(g);
-      const c = choixParDefaut(e);
-      c.appareils.machine = machine;
-      const p = jouer(e, c).bilan.phrase;
+  // 2. Les heures citées sont celles de la journée.
+  si(new RegExp(`(?:est partie|s'est lancé|s'est mise à charger|a tourné|a chauffé|a chargé) à ${H}`), (m) => expect(b.heures[a], p).toBe(lireHeure(m[1]!)));
+  si(new RegExp(`plutôt qu'à ${H}, (?:ta|ton)`), (m) => expect(b.heures[a], p).toBe(lireHeure(m[1]!)));
+  si(new RegExp(`^(?:Ta machine|Ton chauffe-eau|Ta voiture) (?:à|de) ${H}`), (m) => { if (!/^Ta (machine|voiture) .*t'aurait/.test(p)) expect(b.heures[a], p).toBe(lireHeure(m[1]!)); });
+
+  // 3. Heures creuses, heures pleines, prix.
+  si(new RegExp(`(?:partie|lancé|charger) à ${H}, en heures pleines`), () => expect(creuses(a, b.heures[a]), p).toBe(0));
+  si(new RegExp(`à ${H}, en heures creuses, (?:tu aurais|ta machine t'aurait)`, 'i'), (m) => {
+    expect(dansPlages(lireHeure(m[1]!), f.heuresCreuses[b.saison]), p).toBe(true);
+    expect(creuses(a, lireHeure(m[1]!)), p).toBeGreaterThanOrEqual(duree(a) * 0.7);
+  });
+  vrai(/entièrement en heures creuses|a profité des heures creuses|^Bonne heure pour/, () => creuses(a, b.heures[a]) === duree(a));
+  vrai(/en heures creuses, sans réveiller/, () => creuses('machine', b.heures.machine) >= 1.4 && bruit(b.foyer, b.heures.machine).length === 0);
+  si(new RegExp(`encore les heures creuses, puis plus à partir de ${H}`), (m) => {
+    const fin = lireHeure(m[1]!);
+    expect(dansPlages(b.heures[a], f.heuresCreuses[b.saison]), p).toBe(true);
+    expect(f.heuresCreuses[b.saison].some((x) => x.fin === fin), p).toBe(true);
+    expect(creuses(a, b.heures[a]), p).toBeLessThan(duree(a));
+  });
+  si(new RegExp(`avant les heures creuses, qui commencent à ${H} : à ${H}`), (m) => {
+    expect(dansPlages(lireHeure(m[2]!), f.heuresCreuses[b.saison]), p).toBe(true);
+    expect(f.heuresCreuses[b.saison].some((x) => x.debut === lireHeure(m[1]!)), p).toBe(true);
+    expect(dansPlages(b.heures[a], f.heuresCreuses[b.saison]), p).toBe(false);
+  });
+  si(new RegExp(`heures creuses(?:, cet \\w+,)? vont (de .*?)(?: : | *\\.$)`), (m) => {
+    expect(m[1]!.trim(), p).toBe(nette(f.heuresCreuses[b.saison].map((x) => `de ${direHeure(x.debut)} à ${direHeure(x.fin)}`).join(' et ')));
+  });
+  vrai(/heures creuses (ont changé|changent) de place/, () => b.foyer === 'martin');
+  if (!auto) vrai(/(a payé|a fini|a payé son courant) (le |au )prix fort/, () => creuses(a, b.heures[a]) < duree(a) && actuel.plein > 0.2);
+  si(/(\d+) centimes? le kWh au lieu de (\d+)/, (m) => {
+    expect(Number(m[1]), p).toBe(Math.round(actuel.prix.creux * 100));
+    expect(Number(m[2]), p).toBe(Math.round(actuel.prix.plein * 100));
+  });
+
+  // 4. Le soleil vendu.
+  vrai(/partait au réseau|soleil que tu as vendu|soleil en trop, c'est mieux|aurait eu ton soleil en trop|est parti au réseau, alors/, () => TOUS.some((x) => (x !== 'voiture' || avant.voiture)
+    && Array.from({ length: 24 }, (_, h) => h).some((h) => surplusVendu(x, h))));
+  si(new RegExp(`ton soleil de ${H} partait`), (m) => expect(surplusVendu(a, lireHeure(m[1]!)), p).toBe(true));
+  vrai(/surtout au soleil|ton soleil a fait le travail|a eu le soleil|Soleil et heures creuses ensemble/, () => b.heures[a] >= 7 && b.heures[a] <= 17);
+  vrai(/plus timide|Moins de soleil/, () => b.meteo !== 'soleil' && b.meteo !== b.meteoPrevue);
+  vrai(/plus beau que prévu|Plus de soleil/, () => b.meteo !== 'gris' && b.meteo !== b.meteoPrevue);
+  vrai(/météo s'est trompée/, () => b.meteo !== b.meteoPrevue && auto);
+
+  // 5. Le sommeil : le bon prénom, et ce que l'heure a rapporté.
+  const genes = bruit(b.foyer, b.heures.machine).map((x) => x.qui);
+  si(/a (?:réveillé|empêché) ((?:Lili|Paul|Awa|Inès|Josette|Marcel)(?: et \w+)?)/, (m) => m[1]!.split(' et ').forEach((q) => expect(genes, p).toContain(q)));
+  si(/(?:la sieste|le sommeil) (?:de |d')([^\s,]+)/, (m) => expect(genes, p).toContain(m[1]));
+  vrai(/n'a réveillé personne|laisser dormir/, () => genes.length === 0);
+  si(new RegExp(`(?:seulement )?${E} de plus qu'à ${H}(?: sur tout|, mais elle)`), (m) => autour(m[1]!, b.gain - refaire(b, avant, { machine: lireHeure(m[2]!) }).gain));
+  si(new RegExp(`^Tu as gagné ${E} en lançant ta machine à ${H} plutôt qu'à ${H}`), (m) => autour(m[1]!, b.gain - refaire(b, avant, { machine: lireHeure(m[3]!) }).gain));
+  si(new RegExp(`^À ${H}, en heures creuses, ta machine t'aurait rapporté ${E} de plus, mais elle aurait réveillé (\\S+)`), (m) => {
+    const h = lireHeure(m[1]!);
+    autour(m[2]!, refaire(b, avant, { machine: h }).gain - b.gain);
+    expect(bruit(b.foyer, h).map((x) => x.qui).join(' '), p).toContain(m[3]!.replace('.', ''));
+  });
+
+  // 6. Les douches : la bonne personne, la bonne heure, la bonne température.
+  si(new RegExp(`(?:Douche|Bain) (tiède|froide?) pour (\\S+) à ${H}`), (m) => expect(b.douches.some((d) => d.qui === m[2] && d.heure === lireHeure(m[3]!) && d.eau === (m[1] === 'tiède' ? 'tiede' : 'froide')), p).toBe(true));
+  si(new RegExp(`(\\S+) a eu l'eau (tiède|froide) à ${H}`), (m) => expect(b.douches.some((d) => d.qui === m[1] && d.heure === lireHeure(m[3]!) && d.eau === (m[2] === 'tiède' ? 'tiede' : 'froide')), p).toBe(true));
+  si(new RegExp(`à ${H}, (?:ton chauffe-eau|elle|il) .*mais (\\S+) aurait eu l'eau (tiède|froide) à ${H}`, 'i'), (m) => {
+    const d = douchesDuJour(b.foyer, b.saison, lireHeure(m[1]!)).find((x) => x.qui === m[2] && x.heure === lireHeure(m[4]!));
+    expect(d?.eau, p).toBe(m[3] === 'tiède' ? 'tiede' : 'froide');
+  });
+  si(new RegExp(`${E} gagnés en chauffant l'eau à ${H} plutôt qu'à ${H}`), (m) => autour(m[1]!, b.gain - refaire(b, avant, { ballon: lireHeure(m[3]!) }).gain));
+  si(new RegExp(`${E} de (?:plus|mieux) qu'à ${H}, mais (\\S+) a eu l'eau`), (m) => autour(m[1]!, b.gain - refaire(b, avant, { ballon: lireHeure(m[2]!) }).gain));
+  si(new RegExp(`Chauffer l'eau à ${H} plutôt qu'à ${H} (te coûte|économise) ${E}`), (m) => {
+    const ecart = b.gain - refaire(b, avant, { ballon: lireHeure(m[2]!) }).gain;
+    expect(ecart < 0, p).toBe(m[3] === 'te coûte');
+    autour(m[4]!, ecart);
+  });
+  vrai(/^Eau chaude pour/, () => b.douches.every((d) => d.eau === 'chaude'));
+
+  // 7. Bons choix, pilotage, batterie, bilan.
+  if (!/^Ton (pilotage|chauffe-eau à .* a eu l'eau)/.test(p)) si(new RegExp(`${E} de mieux qu'à 18 h`), (m) => autour(m[1]!, b.gain - refaire(b, avant, { [a]: 18 }).gain));
+  vrai(/[Tt]on pilotage a|programme de ton pilotage/, () => auto);
+  if (cite.includes('voiture')) expect(avant.voiture, p).toBe(true);
+  si(new RegExp(`pilotage a lancé (?:ta|ton) \\S+ à ${H} plutôt qu'à ${H} : ${E}`), (m) => {
+    expect([b.heures[a], b.choix.appareils[a]], p).toEqual([lireHeure(m[1]!), lireHeure(m[2]!)]);
+    autour(m[3]!, b.gain - refaire(b, avant, { [a]: lireHeure(m[2]!) }).gain);
+  });
+  vrai(/batterie pouvait t'aider|batterie n'a pas servi|restée vide|pas encore servi/, () => b.choix.batterie === 'vendre' && b.jour.stockee === 0 && b.jour.vendue > 0.1);
+  si(new RegExp(`pour le soir t'aurait rapporté ${E}`), (m) => autour(m[1]!, refaire(b, avant, {}, 'garder').gain - b.gain));
+  si(new RegExp(`en batterie a payé : ${E}`), (m) => autour(m[1]!, b.gain - refaire(b, avant, {}, 'vendre').gain));
+  vrai(/[Bb]atterie (était )?pleine/, () => b.choix.batterie === 'garder' && b.jour.vendue > 0.1);
+  si(new RegExp(`Sans ton installation, cet \\w+ t'aurait coûté ${E}`), (m) => autour(m[1]!, b.gain));
+  si(new RegExp(`Tu as acheté pour ${E}.* pour ${E}`), (m) => { autour(m[1]!, b.factureReseau); autour(m[2]!, b.factureSansPanneaux); });
+  si(new RegExp(`Tu as vendu pour ${E}.* coûte ${E}`), (m) => { autour(m[1]!, b.recetteVente); autour(m[2]!, b.fraisVente); expect(b.recetteVente, p).toBeLessThan(b.fraisVente); });
+  si(new RegExp(`ton installation t'a rapporté ${E}`), (m) => autour(m[1]!, b.gain));
+  si(new RegExp(`pleines : dans tes heures creuses, tu aurais eu ${E}`), () => cite.forEach((x) => expect(creuses(x, b.heures[x]), p).toBe(0)));
+  si(/produits? ([\d,]+) kWh par jour/, (m) => expect(Number(m[1]!.replace(',', '.')), p).toBeCloseTo(b.jour.produite, 0));
+  // 8. Quantités, parts et événements.
+  const N = '([\\d,]+)';
+  const kwh = (dit: string, reel: number): void => { expect(Math.abs(Number(dit.replace(',', '.')) - reel), `${p} (réel : ${reel})`).toBeLessThanOrEqual(0.051); };
+  const [, midi, soir] = b.flux;
+  const part = Math.round((100 * b.jour.solaireUtilisee) / b.jour.consommee);
+  si(new RegExp(`peut garder ${N} kWh`), (m) => kwh(m[1]!, actuel.capacite));
+  si(new RegExp(`(?:n'a stocké que) ${N} kWh`), (m) => kwh(m[1]!, b.jour.stockee));
+  si(new RegExp(`soleil pour le soir : ${N} kWh`), (m) => kwh(m[1]!, soir!.batterieVersMaison));
+  si(new RegExp(`elle garde ${N} kWh au lieu de ${N}`), (m) => { kwh(m[1]!, actuel.capacite); kwh(m[2]!, avant.batterie); });
+  si(new RegExp(`(?:produit|produit que|sur) ${N} kWh (?:par jour|produits)`), (m) => kwh(m[1]!, b.jour.produite));
+  si(new RegExp(`${N} kWh sont vendus|: ${N} kWh vendus par jour`), (m) => kwh((m[1] ?? m[2])!, b.jour.vendue));
+  si(new RegExp(`${N} kWh de soleil en trop vendus`), (m) => kwh(m[1]!, midi!.panneauxVersReseau));
+  si(new RegExp(`a utilisé ${N} kWh`), (m) => kwh(m[1]!, b.jour.solaireUtilisee));
+  si(new RegExp(`en achètes encore ${N} kWh`), (m) => kwh(m[1]!, b.jour.achetee));
+  si(/a couvert (\d+) %/, (m) => expect(Number(m[1]), p).toBe(part));
+  si(/a fourni (\d+) %/, (m) => expect(Number(m[1]), p).toBe(100 - part));
+  si(/(?:n'a servi qu'à) (\d+) %/, (m) => expect(Number(m[1]), p).toBe(Math.round((100 * b.jour.stockee) / actuel.capacite)));
+  vrai(/soleil de midi a servi le soir/, () => midi!.panneauxVersBatterie > 0.1 && soir!.batterieVersMaison > 0.1);
+  vrai(/s'est peu remplie/, () => b.jour.stockee < actuel.capacite * 0.36);
+  si(/courant coûte (\d+) centimes|racheté du courant à (\d+) centimes/, (m) => expect(Number(m[1] ?? m[2]), p).toBe(Math.round(actuel.prix.plein * 100)));
+  si(/kWh vendu te rapporte (\d+) centimes?, .* (\d+) centimes/, (m) => expect([Number(m[1]), Number(m[2])], p).toEqual([Math.round(actuel.prix.vente * 100), Math.round(actuel.prix.creux * 100)]));
+  si(new RegExp(`Ton soleil n'aurait pas suffi .* à ${H}`), (m) => {
+    expect(b.heures[a], p).toBe(lireHeure(m[1]!));
+    expect(creuses(a, b.heures[a]), p).toBe(duree(a));
+    const auSoleil = [11, 12, 13, 14].filter((h) => !empechement({ moral: 0, foyer: b.foyer }, a, b.saison, h)).map((h) => refaire(b, avant, { [a]: h }).gain);
+    expect(b.gain, p).toBeGreaterThan(Math.max(...auSoleil));
+  });
+  vrai(/loin de la maison quand ton soleil brille/, () => empechement(avant, 'voiture', b.saison, 13) === 'absente');
+  vrai(/si près de la fin/, () => (2 * (20 - b.annee) + 1) * b.gain < b.depense);
+  /** Ce que l'autre option de l'événement aurait changé, le soir ou sur les toits. */
+  const autreOption = (id: string): number => {
+    const k = facteurFamille(avant.moral);
+    const [ici, la] = [effetEvenement(avant, b.choix.evenement!), effetEvenement(avant, id)];
+    const calcul = (soirs: number): number => {
+      const conso = consommationDuJour(b.foyer, b.saison, b.heures, avant.voiture, soirs * k);
+      const production = repartirProduction(b.saison, (b.jour.produite * la.facteurProduction) / ici.facteurProduction);
+      return compterEuros(simulerJournee(production, conso, pasCreux(b.foyer, b.saison), actuel.capacite, b.choix.batterie), b.saison,
+        factureReference(b.foyer, b.saison, avant.voiture, actuel.prix), actuel.prix).gain;
+    };
+    return calcul(la.facteurConsoSoir) - b.gain;
+  };
+  for (const [motif, id] of [
+    [`Canicule : la clim t'a pris environ ${E}`, 'canicule-ventilateur'], [`(?:t'a évité|t'aurait pris) environ ${E} de courant(?: pour la clim|\\.)`, 'canicule-clim'],
+    [`film .* t'a évité environ ${E}`, 'gris-rien'], [`isoler les fenêtres .* environ ${E}`, 'gris-film'],
+    [`veilles t'a coûté .* environ ${E}|multiprises ont coûté .* environ ${E}`, 'prix-laisser'], [`couper les veilles pour .* environ ${E}`, 'prix-veilles'],
+    [`perdre environ ${E}|environ ${E} de soleil perdus`, 'panne-reparer'],
+  ] as const) si(new RegExp(motif), (m) => autour((m[1] ?? m[2])!, autreOption(id)));
+  vrai(/replonge/, () => b.compteAvant >= 0 && b.compteApres < 0);
+  vrai(/restes quand même dans le vert/, () => b.compteApres >= 0);
+  vrai(/^Te voilà dans le vert/, () => b.passageAuVert);
+  vrai(/cet hiver|[Ee]n hiver|^L'hiver|tout l'hiver/, () => b.saison === 'hiver');
+  vrai(/cet été|Même en été|^L'été|tout l'été/, () => b.saison === 'ete');
+  vrai(/famille est (fatiguée|à bout)/, () => ['fatigue', 'bout'].includes(humeur(avant.moral)));
+  vrai(/famille est en forme/, () => humeur(avant.moral) === 'forme');
+  return n;
+}
+
+// ---------------------------------------------------------------- des joueurs de toutes sortes
+
+type Joueur = (e: Etat, c: Choix, r: () => number) => void;
+const un = <T,>(r: () => number, t: readonly T[]): T => t[Math.floor(r() * t.length)]!;
+const auHasard = (r: () => number): Heures => ({ machine: Math.floor(r() * 48) / 2, ballon: Math.floor(r() * 48) / 2, voiture: Math.floor(r() * 48) / 2 });
+const acheter = (e: Etat, c: Choix, r: () => number, chance: number, sauf?: string): void => {
+  const possibles = offres(e).filter((x) => x.possible && x.achat !== sauf);
+  if (possibles.length && r() < chance) c.achat = un(r, possibles).achat;
+};
+const JOUEURS: Record<string, Joueur> = {
+  'ne touche à rien': () => {},
+  'tout à 13 h': (e, c) => { c.appareils = { machine: 13, ballon: 13, voiture: 13 }; if (e.puissance < 4 && offres(e)[0]!.possible) c.achat = 'panneau'; },
+  'tout en rentrant': (_e, c) => { c.appareils = { machine: 19, ballon: 19, voiture: 18 }; },
+  'tout la nuit': (e, c, r) => { c.appareils = { machine: 2, ballon: 2, voiture: 2 }; acheter(e, c, r, 0.2, 'pilotage'); },
+  'essaie au hasard': (e, c, r) => { c.appareils = auHasard(r); c.batterie = un(r, ['garder', 'garder', 'vendre'] as const); acheter(e, c, r, 0.2, 'pilotage'); },
+  'vend tout': (e, c, r) => { c.batterie = 'vendre'; if (r() < 0.3) c.appareils = auHasard(r); acheter(e, c, r, 0.3, 'pilotage'); },
+  'achète tout': (e, c, r) => { acheter(e, c, r, 0.5); if (r() < 0.2) c.appareils = auHasard(r); },
+};
+
+function partie(foyer: FoyerId, graine: number, joueur: Joueur, relire?: (p: string, b: Bilan, avant: Etat) => void): Bilan[] {
+  let s = graine * 7919 + 1;
+  const r = (): number => (s = (s * 16807) % 2147483647) / 2147483647;
+  let e = nouvellePartie(graine, foyer);
+  while (e.tour < 40) {
+    const c = choixParDefaut(e);
+    joueur(e, c, r);
+    c.appareils = accepter(e, c.appareils);
+    if (e.evenement && r() < 0.5) c.evenement = un(r, e.evenement.options).id;
+    const { etat, bilan } = jouer(e, c);
+    relire?.(bilan.phrase, bilan, e);
+    e = etat;
+  }
+  return e.historique;
+}
+
+/** Un tour joué avec une heure précise. */
+function tour(foyer: FoyerId, graine: number, reglages: Partial<Heures>[]): { p: string; b: Bilan; avant: Etat } {
+  let e = nouvellePartie(graine, foyer), avant = e, b!: Bilan;
+  for (const h of reglages) {
+    const c = choixParDefaut(e);
+    c.appareils = { ...c.appareils, ...h };
+    avant = e;
+    ({ etat: e, bilan: b } = jouer(avant, c));
+  }
+  return { p: nette(b.phrase), b, avant };
+}
+const DEMI_HEURES = Array.from({ length: 48 }, (_, i) => i / 2);
+
+describe('le premier tour : la machine, et rien d\'autre', () => {
+  for (const foyer of IDS) it(`${foyer} : une phrase juste aux 48 heures`, () => {
+    for (const g of [1, 2, 5, 8]) for (const h of DEMI_HEURES) {
+      const { p, b, avant } = tour(foyer, g, [{ machine: h }]);
+      bienFormee(p);
+      expect(veridique(p, b, avant), `rien à contrôler : ${p}`).toBeGreaterThan(0);
       expect(p).toMatch(/machine/);
-      expect(p).not.toMatch(/chauffe-eau/);
+      expect(p).not.toMatch(/chauffe-eau|ballon|voiture|batterie|change son heure/);
+      if (bruit(foyer, h).some((x) => x.heures >= 1) && !/heures creuses, puis plus/.test(p)) expect(p).toMatch(/réveillé|dormir|sommeil|sieste|se couche/);
     }
   });
 
-  it('fait passer un mauvais choix avant la hausse du prix', () => {
-    const p = phrase({ tour: 13, voiture: true, prod: GRIS, meteo: 'gris', appareils: { voiture: 'midi', ballon: 'midi' }, evenement: HAUSSE, option: 'prix-laisser' });
-    expect(p).toMatch(/^Chauffe-eau et voiture/);
-  });
-
-  it('dit que la batterie était pleine seulement si elle l\'était', () => {
-    const o: Options = { prod: [0.5, 12, 0], cap: 1, appareils: { ballon: 'midi', machine: 'midi' } };
-    expect(suite(o, 14).some((p) => /batterie (était )?pleine à midi/i.test(p))).toBe(true);
-    expect(suite({ ...o, mode: 'vendre' }, 14).some((p) => /pleine/i.test(p))).toBe(false);
-  });
-
-  it('varie quand le joueur garde les mêmes réglages', () => {
-    for (const o of [{}, { prod: GRAND }, { prod: GRIS, tour: 3 }] as Options[]) {
-      const p = suite(o, 10);
-      p.forEach((x, i) => { if (i) expect(x).not.toBe(p[i - 1]); });
-      expect(new Set(p).size).toBeGreaterThanOrEqual(3);
-    }
-  });
-
-  it('ne parle d\'un achat que s\'il a été payé', () => {
-    expect(phrase({ achat: 'batterie', depense: 0 })).not.toMatch(/nouvelle batterie/);
-  });
-
-  it('reste vraie, bien formée et variée sur de vraies parties', () => {
-    for (let g = 1; g <= 80; g++) {
-      const phrases = partie(g, g % 4 !== 0);
-      expect(phrases.length).toBe(40);
-      expect(phrases.filter((p) => /pilotage a (lancé|choisi de meilleures)/.test(p)).length).toBeLessThanOrEqual(2);
-      phrases.forEach((p, i) => { if (i) expect(p, `graine ${g}`).not.toBe(phrases[i - 1]); });
-      expect(new Set(phrases.map((p) => p.replace(/[\d\u202f,]+/g, '#'))).size, `graine ${g}`).toBeGreaterThanOrEqual(15);
-    }
+  it('dit l\'essentiel à chaque famille', () => {
+    expect(tour('martin', 1, [{ machine: 18 }]).p).toMatch(/^Ta machine est partie à 18 h, en heures pleines : à 13 h, en heures creuses, tu aurais eu \d+ € de plus cet été\.$/);
+    expect(tour('martin', 1, [{ machine: 13 }]).p).toMatch(/^À 13 h, ta machine a tourné en heures creuses, sans réveiller personne/);
+    expect(tour('martin', 1, [{ machine: 2 }]).p).toMatch(/^À 2 h, ta machine a réveillé Lili et Paul/);
+    expect(tour('weber', 1, [{ machine: 10 }]).p).toMatch(/^Ta machine à 10 h n'a réveillé personne, mais elle a payé le prix fort : tes heures creuses vont de 23 h à 7 h\.$/);
+    expect(tour('weber', 1, [{ machine: 13 }]).p).toMatch(/sieste de Marcel/);
+    expect(tour('diallo', 1, [{ machine: 10.5 }]).p).toMatch(/réveillé Awa, qui dort le jour/);
+    expect(tour('diallo', 1, [{ machine: 15 }]).p).toMatch(/heures creuses, sans réveiller personne/);
   });
 });
 
-/** Rejoue les mêmes réglages en gardant l'historique des phrases. */
-function suite(o: Options, n: number): string[] {
-  const historique: Bilan[] = [];
-  return Array.from({ length: n }, (_, i) => {
-    const { b, avant } = cas({ ...o, tour: (o.tour ?? 2) + 2 * i, historique: [...historique] });
-    const p = phraseDuBilan(b, avant);
-    historique.push({ ...b, phrase: p });
-    return nette(p);
-  });
-}
-
-/** Une vraie partie du moteur, au hasard ou presque sans rien toucher ; chaque phrase est relue. */
-function partie(graine: number, hasard: boolean): string[] {
-  let s = graine * 7919;
-  const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
-  const un = <T,>(t: readonly T[]): T => t[Math.floor(r() * t.length)]!;
-  const phrases: string[] = [];
-  let e = nouvellePartie(graine);
-  while (e.tour < 40) {
-    const c = choixParDefaut(e);
-    const possibles = offres(e).filter((x) => x.possible);
-    if (possibles.length && r() < 0.2) c.achat = un(possibles).achat;
-    if (hasard) {
-      c.appareils = { machine: un(CRENEAUX), ballon: un(CRENEAUX), voiture: un(CRENEAUX) };
-      c.batterie = un(['garder', 'vendre'] as const);
-      c.appareils = accepter(e, c.appareils);
-      if (e.evenement) c.evenement = un(e.evenement.options).id;
+describe('le deuxième tour : le chauffe-eau', () => {
+  for (const foyer of IDS) it(`${foyer} : une phrase juste aux 48 heures`, () => {
+    for (const g of [1, 2, 5]) for (const h of DEMI_HEURES) {
+      const { p, b, avant } = tour(foyer, g, [{}, { ballon: h }]);
+      bienFormee(p);
+      expect(veridique(p, b, avant), `rien à contrôler : ${p}`).toBeGreaterThan(0);
+      expect(p).toMatch(/chauffe-eau|ballon|eau (chaude|tiède|froide)|chauffant l'eau/);
+      expect(p).not.toMatch(/machine|voiture|batterie|change son heure/);
     }
-    const { etat, bilan } = jouer(e, c);
-    const p = nette(bilan.phrase);
-    bienFormee(p);
-    veridique(p, bilan, e);
-    phrases.push(p);
-    e = etat;
-  }
-  return phrases;
-}
+  });
 
-/** Relit la phrase et contrôle ses affirmations avec les flux. */
-function veridique(p: string, b: Omit<Bilan, 'phrase'>, avant: Etat): void {
-  const [matin, midi, soir, nuit] = b.flux as [FluxPeriode, FluxPeriode, FluxPeriode, FluxPeriode];
-  const vrai = (motif: RegExp, ok: boolean) => { if (motif.test(p)) expect(ok, p).toBe(true); };
-  const { appareils, batterie, achat } = b.choix;
-  const automatique = avant.pilotage || achat === 'pilotage';
-  const nom: Record<Appareil, RegExp> = { machine: /machine/i, ballon: /chauffe-eau/i, voiture: /voiture/i };
-  const lance = /(a tourné|a chauffé|s'est rechargée) (à midi|le matin|la nuit)/.exec(p);
-  for (const a of APPAREILS) {
-    if (!nom[a].test(p)) continue;
-    if (a === 'voiture') expect(avant.voiture, p).toBe(true);
-    if (lance) expect(appareils[a], p).toBe(lance[2] === 'à midi' ? 'midi' : lance[2] === 'le matin' ? 'matin' : 'soir');
-  }
-  if (lance) expect(automatique, p).toBe(false);
-  vrai(/vendu(e|ais)? (du soleil )?à midi|soleil en trop (est parti|vendus)|avais du soleil en trop|midi a été vendu/, midi.panneauxVersReseau + matin.panneauxVersReseau > 0.1);
-  vrai(/acheté du courant (alors|la nuit pour)/, nuit.reseauVersMaison > 0.1);
-  vrai(/midi sans assez de soleil|Pas assez de soleil à midi pour .*aurais|trop pour ton soleil|n'a pas suffi/, midi.reseauVersMaison > 0.1);
-  vrai(/plus timide/, b.meteo !== 'soleil' && b.meteo !== b.meteoPrevue);
-  vrai(/plus beau que prévu/, b.meteo !== 'gris' && b.meteo !== b.meteoPrevue);
-  vrai(/météo s'est trompée/, b.meteo !== b.meteoPrevue && automatique);
-  vrai(/surtout au soleil/, midi.panneauxVersMaison >= midi.consommation / 2 || matin.panneauxVersMaison >= matin.consommation / 2);
-  vrai(/le matin.*prix fort/, matin.reseauVersMaison > 0.1);
-  vrai(/batterie pouvait t'aider|n'a pas servi|restée vide|pas encore servi/, batterie === 'vendre' && b.jour.stockee === 0 && b.jour.vendue > 0.1);
-  vrai(/pleine à midi/i, midi.stock + midi.batterieVersMaison >= avant.batterie * 0.95 - 0.01 && midi.panneauxVersReseau > 0.1);
-  vrai(/en hiver|l'hiver/i, b.saison === 'hiver');
-  vrai(/Même en été/, b.saison === 'ete');
-  vrai(/soleil de midi (a servi le soir|pour le soir :|gardé dans|pour ta soirée)/, soir.batterieVersMaison > 0.1 && midi.panneauxVersBatterie > 0.1 && batterie !== 'vendre');
-  vrai(/replonge/, b.compteAvant >= 0 && b.compteApres < 0);
-  vrai(/restes quand même dans le vert/, b.compteApres >= 0);
-  vrai(/[Tt]on pilotage a /, avant.pilotage);
-  vrai(/[Cc]anicule/, avant.evenement?.type === 'canicule');
-  vrai(/famille est (fatiguée|à bout)/, avant.moral < 45);
-  vrai(/mal dormi|coûte du sommeil|bruit use/, appareils.machine === 'soir');
-  vrai(/en batterie a payé/, b.jour.stockee > 0.1);
-  // Une phrase qui promet « X € de plus » ne félicite pas en même temps.
-  vrai(/aurais eu|aurait rapporté/, !/bon(ne)? (choix|heure)/i.test(p));
-}
+  it('raconte les heures creuses et les douches', () => {
+    expect(tour('martin', 1, [{}, { ballon: 5 }]).p).toMatch(/^À 5 h, c'était encore les heures creuses, puis plus à partir de 6 h/);
+    expect(tour('martin', 1, [{}, { ballon: 14 }]).p).toMatch(/^Tes heures creuses ont changé de place : cet hiver/);
+    expect(tour('martin', 1, [{}, { ballon: 10 }]).p).toMatch(/^Nora a eu l'eau tiède à 7 h/);
+    expect(tour('diallo', 1, [{}, { ballon: 2 }]).p).toMatch(/tiède pour Moussa à 21 h : c'est le prix des \d+ € gagnés/);
+    expect(tour('diallo', 1, [{}, { ballon: 6 }]).p).toMatch(/mais Moussa aurait eu l'eau tiède à 21 h/);
+  });
+});
+
+describe('des parties entières', () => {
+  for (const foyer of IDS) for (const [nom, joueur] of Object.entries(JOUEURS)) it(`${foyer}, ${nom}`, () => {
+    for (let g = 1; g <= 6; g++) {
+      const h = partie(foyer, g, joueur, (p, b, avant) => { bienFormee(nette(p)); veridique(p, b, avant); });
+      expect(h.length).toBe(40);
+      const e = h.map((b) => empreinte(b.phrase));
+      e.forEach((x, i) => expect(e.slice(Math.max(0, i - TOURS_SANS_REPETER), i), `graine ${g}, tour ${i + 1} : ${h[i]!.phrase}`).not.toContain(x));
+      expect(new Set(e).size, `graine ${g}`).toBeGreaterThanOrEqual(12);
+      const pilotage = h.filter((b) => /pilotage a (lancé|choisi de meilleures)/.test(b.phrase));
+      expect(pilotage.length).toBeLessThanOrEqual(2);
+    }
+  });
+
+  it('les idées clés finissent par être dites', () => {
+    const tout = IDS.flatMap((f) => Object.values(JOUEURS).flatMap((j) => [1, 2, 3, 4].flatMap((g) => partie(f, g, j).map((b) => nette(b.phrase))))).join('\n');
+    for (const idee of [
+      /elle garde le midi pour le soir, pas l'été pour l'hiver/, /mieux vaut utiliser ton soleil|Utiliser ton soleil rapporte plus que le vendre/,
+      /partait au réseau/, /puis plus à partir de/, /ont changé de place/, /changent de place/, /tiède/, /réveillé/, /contrat de vente/, /Te voilà dans le vert/,
+    ]) expect(tout).toMatch(idee);
+  });
+
+  it('reste rapide : une partie de 40 tours en moins de 150 ms en moyenne', () => {
+    const debut = performance.now();
+    for (const f of IDS) for (const g of [1, 2]) partie(f, g, JOUEURS['essaie au hasard']!);
+    expect((performance.now() - debut) / 6).toBeLessThan(150);
+  });
+});
+
+describe('phraseDuBilan', () => {
+  it('ne parle d\'un achat que s\'il a été payé', () => {
+    let e = nouvellePartie(1);
+    for (let i = 0; i < 2; i++) e = jouer(e, choixParDefaut(e)).etat;
+    const { bilan } = jouer(e, { ...choixParDefaut(e), achat: 'batterie' });
+    expect(nette(bilan.phrase)).toMatch(/^Ta nouvelle batterie/);
+    expect(phraseDuBilan({ ...bilan, depense: 0 }, e)).not.toMatch(/nouvelle batterie/);
+  });
+
+  it('est la même pour la même journée', () => {
+    const { p, b, avant } = tour('weber', 3, [{ machine: 15 }, { ballon: 12 }]);
+    expect(nette(phraseDuBilan(b, avant))).toBe(p);
+  });
+});

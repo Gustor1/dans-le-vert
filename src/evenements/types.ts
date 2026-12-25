@@ -1,9 +1,9 @@
 /** Effet d'une option d'événement. Neutre : 1, 1, 0, 1, false, 0. */
 export interface EffetEvenement {
-  /** Multiplie la production solaire, CE semestre seulement. */
+  /** Multiplie la production solaire, CETTE saison seulement. */
   facteurProduction: number;
   /**
-   * Multiplie la consommation du soir de la vraie maison, CE semestre seulement.
+   * Multiplie la consommation du soir de la vraie maison, CETTE saison seulement.
    * Ne pas l'appliquer à la maison de référence sans panneaux : sinon consommer plus « rapporterait ».
    */
   facteurConsoSoir: number;

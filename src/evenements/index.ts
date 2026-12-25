@@ -1,6 +1,7 @@
 // Événements : tirage et effets. Fonctions pures, aucune dépendance à l'affichage.
 // Tout le passé se lit dans etat.historique[i].choix.evenement (id de l'option choisie).
 import { DONNEES } from '../donnees';
+import { FOYERS } from '../moteur/foyers';
 import type { Etat, Evenement, OptionEvenement, TypeEvenement } from '../moteur/types';
 import { EFFET_NEUTRE, type EffetEvenement } from './types';
 
@@ -11,7 +12,7 @@ export { EFFET_NEUTRE } from './types';
 export const HYPOTHESES = {
   /** Canicule : environ +10 % de soleil, moins 5 % car un panneau chaud produit un peu moins bien. */
   productionCanicule: 1.05,
-  /** Clim mobile : environ 1 kW, 6 h par soir, 30 soirs, lissés sur les soirs du semestre. */
+  /** Clim mobile : environ 1 kW, 6 h par soir, 30 soirs, lissés sur les 214 soirs de l'été. */
   soirClim: 1.4,
   soirVentilateur: 1.05,
   coutVentilateur: 25,
@@ -24,13 +25,14 @@ export const HYPOTHESES = {
   coutFilm: 25,
   /** Marche de prix en plus de la hausse annuelle. Deux au plus par partie. */
   hausse: 0.05,
-  /** Veilles coupées : effet compté un seul semestre, le temps que l'habitude s'use. */
+  /** Veilles coupées : effet compté une seule saison, le temps que l'habitude s'use. */
   soirVeilles: 0.85,
   coutVeilles: 20,
   /** Onduleur en panne : il redémarre par à-coups. */
   productionPanne: 0.3,
-  /** Remise obtenue en prenant un semestre pour comparer les devis. */
-  remiseDevis: 0.2,
+  /** Remise obtenue en prenant une saison pour comparer les devis. La même été comme hiver : c'est le soleil perdu
+   *  en attendant qui change tout. Attendre se défend l'hiver, coûte cher l'été, sauf si un grand toit vend presque tout. */
+  remiseDevis: 0.12,
   /** Batterie ménagée : on n'utilise plus toute sa capacité, mais elle tient. */
   batterieMenagee: 0.8,
   /** Batterie poussée jusqu'au bout : elle perd 60 % de sa capacité environ 3 ans plus tard. */
@@ -70,28 +72,35 @@ interface Scenario { titre: string; texte: string; issues: Issue[] }
 /** Nombre entier lisible, avec espace insécable pour les milliers. */
 const euros = (n: number) => `${String(Math.round(n)).replace(/\B(?=(\d{3})+$)/g, '\u00a0')}\u00a0€`;
 
+/** « 8 ans », saison en cours comprise. */
+const resteAJouer = (tour: number): string => {
+  const ans = Math.ceil((40 - tour) / 2);
+  return `${ans}\u00a0an${ans > 1 ? 's' : ''}`;
+};
+
 function scenario(type: TypeEvenement, etat: Etat): Scenario {
   const h = HYPOTHESES;
+  const ete = etat.tour % 2 === 0;
   switch (type) {
     case 'canicule':
       return {
         titre: 'Canicule',
-        texte: 'Beaucoup de soleil, mais tes panneaux ont chaud et produisent un peu moins bien. Tes soirées sont étouffantes.',
+        texte: `Grand soleil, même si tes panneaux trop chauds produisent un peu moins bien. ${FOYERS[etat.foyer]?.sommeil[0]?.qui ?? 'La famille'} étouffe et dort mal.`,
         issues: [
-          { id: 'canicule-clim', titre: 'Sortir la clim', detail: 'Tout le monde dort, mais gourmand le soir.',
+          { id: 'canicule-clim', titre: 'Sortir la clim', detail: 'La maison est fraîche, mais la clim est gourmande le soir.',
             effet: { facteurProduction: h.productionCanicule, facteurConsoSoir: h.soirClim } },
-          { id: 'canicule-ventilateur', titre: 'Acheter un ventilateur', detail: `${euros(h.coutVentilateur)}, très peu de courant, mais des nuits chaudes.`,
+          { id: 'canicule-ventilateur', titre: 'Acheter un ventilateur', detail: `${euros(h.coutVentilateur)}, très peu de courant, mais il fait encore chaud.`,
             effet: { facteurProduction: h.productionCanicule, facteurConsoSoir: h.soirVentilateur, cout: h.coutVentilateur } },
         ],
       };
     case 'hiver-gris':
       return {
         titre: 'Hiver gris',
-        texte: 'Des semaines sous les nuages : tes panneaux produisent moins, et tu chauffes et éclaires plus le soir.',
+        texte: 'Des semaines sous les nuages : tes panneaux produisent moins, et la maison est froide et sombre le soir.',
         issues: [
           { id: 'gris-film', titre: 'Isoler les fenêtres', detail: `Un film à ${euros(h.coutFilm)} pour l'hiver : plus chaud, moins de courant.`,
             effet: { facteurProduction: h.productionGris, facteurConsoSoir: h.soirFilm, cout: h.coutFilm } },
-          { id: 'gris-rien', titre: 'Ne rien changer', detail: 'Rien à payer, mais la famille a froid le soir.',
+          { id: 'gris-rien', titre: 'Ne rien changer', detail: 'Rien à payer, mais on a froid, et on chauffe plus le soir.',
             effet: { facteurProduction: h.productionGris, facteurConsoSoir: h.soirGris } },
         ],
       };
@@ -109,15 +118,18 @@ function scenario(type: TypeEvenement, etat: Etat): Scenario {
     case 'panne': {
       const attendu = aChoisi(etat, 'panne-attendre');
       const cout = Math.round(DONNEES.coutOnduleur.valeur * etat.puissance * (attendu ? 1 - h.remiseDevis : 1));
+      const bride = `${Math.round(h.productionPanne * 100)}\u00a0%`;
       return {
         titre: attendu ? 'Toujours en panne' : 'Onduleur en panne',
         texte: attendu
-          ? "L'onduleur ne marche que par moments. En comparant les devis, tu as trouvé un meilleur prix."
-          : "L'onduleur rend le courant des panneaux utilisable à la maison. Il a lâché : tes panneaux produisent très peu.",
+          ? `L'onduleur ne marche que par moments. En comparant les devis, tu as trouvé moins cher${ete ? ', et le soleil revient' : ''}.`
+          : `L'onduleur rend le courant solaire utilisable à la maison. Il a lâché ${ete ? "en plein été" : "à l'entrée de l'hiver"}.`,
         issues: [
-          { id: 'panne-reparer', titre: 'Le remplacer', detail: `${euros(cout)}, et tout repart ce semestre.`, effet: { cout } },
+          { id: 'panne-reparer', titre: 'Le remplacer', detail: `${euros(cout)}, et tout repart dès ${ete ? 'cet été' : 'cet hiver'}.`, effet: { cout } },
           { id: 'panne-attendre', titre: attendu ? 'Attendre encore' : 'Comparer les devis',
-            detail: attendu ? 'Encore 6 mois à 30 %, sans nouvelle remise.' : `6 mois à 30 %, puis ${Math.round(h.remiseDevis * 100)} % de remise.`,
+            detail: attendu
+              ? `Panneaux à ${bride} encore ${ete ? 'un été' : 'un hiver'}, sans autre remise.`
+              : `Panneaux à ${bride} ${ete ? 'cet été' : 'cet hiver'}, puis environ ${euros(cout * h.remiseDevis)} de moins.`,
             effet: { facteurProduction: h.productionPanne } },
         ],
       };
@@ -125,7 +137,7 @@ function scenario(type: TypeEvenement, etat: Etat): Scenario {
     case 'batterie-vieillit': {
       const cout = Math.round(DONNEES.coutBatterie.valeur * etat.batterieNeuve);
       const remplacer: Issue = {
-        id: 'batterie-remplacer', titre: 'La remplacer', detail: `${euros(cout)} : aura-t-elle le temps de se rembourser ?`,
+        id: 'batterie-remplacer', titre: 'La remplacer', detail: `${euros(cout)}. Il reste ${resteAJouer(etat.tour)} pour la rembourser.`,
         effet: { batterieRemplacee: true, cout },
       };
       if (aChoisi(etat, 'batterie-garder')) {
@@ -143,7 +155,7 @@ function scenario(type: TypeEvenement, etat: Etat): Scenario {
           remplacer,
           { id: 'batterie-menager', titre: 'La ménager', detail: '20 % de stockage en moins, mais elle tiendra.',
             effet: { facteurBatterie: h.batterieMenagee } },
-          { id: 'batterie-garder', titre: 'Continuer à fond', detail: 'Rien ne change ce semestre. Ensuite, elle peut lâcher.', effet: {} },
+          { id: 'batterie-garder', titre: 'Continuer à fond', detail: 'Rien ne change cette saison. Ensuite, elle peut lâcher.', effet: {} },
         ],
       };
     }

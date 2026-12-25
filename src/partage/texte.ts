@@ -1,4 +1,8 @@
+import { FOYERS } from '../moteur/foyers';
 import type { Etat } from '../moteur/types';
+
+/** Toujours l'adresse publique, même si on joue sur une version d'essai. */
+export const ADRESSE = 'https://dans-le-vert.vercel.app';
 
 export interface Resultat {
   score: number;
@@ -8,6 +12,8 @@ export interface Resultat {
   vert: boolean;
   /** « dans le vert en année 11 » */
   mention: string;
+  /** « Nora, Paul et Lili » : les personnages joués, jamais le joueur */
+  chez: string;
 }
 
 export function lireResultat(etat: Etat): Resultat {
@@ -18,14 +24,14 @@ export function lireResultat(etat: Etat): Resultat {
   const mention = !vert
     ? etat.anneeVert === null ? 'encore dans le rouge' : 'retour dans le rouge'
     : etat.anneeVert === null ? 'dans le vert' : `dans le vert en année ${etat.anneeVert}`;
-  return { score, scoreEcrit: `${signe}${chiffres}\u00a0€`, annees: etat.historique.at(-1)?.annee ?? 0, vert, mention };
+  return { score, scoreEcrit: `${signe}${chiffres}\u00a0€`, annees: etat.historique.at(-1)?.annee ?? 0, vert, mention, chez: FOYERS[etat.foyer].nom };
 }
 
-export function textePartage(etat: Etat, adresse: string): string {
+export function textePartage(etat: Etat, adresse = ADRESSE): string {
   const r = lireResultat(etat);
   const duree = `${r.annees} an${r.annees > 1 ? 's' : ''}`;
   const suite = !r.vert
     ? etat.anneeVert === null ? 'sans jamais sortir du rouge' : 'après un passage dans le vert'
-    : etat.anneeVert === null ? 'dans le vert' : `dans le vert dès l'année ${etat.anneeVert}`;
-  return `${r.scoreEcrit} en ${duree} avec mes panneaux solaires, ${suite}. Tu fais mieux ?\n${adresse}`;
+    : etat.anneeVert === null ? 'dans le vert' : `dans le vert en année ${etat.anneeVert}`;
+  return `Jeu « Dans le vert » : ${r.scoreEcrit} en ${duree} de panneaux solaires chez ${r.chez}, ${suite}. Tu fais mieux ?\n${adresse}`;
 }
