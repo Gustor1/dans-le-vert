@@ -76,7 +76,10 @@ export interface Bilan {
   douches: Douche[];
   /** € de la saison : facture évitée par rapport à la même maison sans panneaux, plus la vente. Peut être négatif. */
   gain: number;
+  /** € de surplus vendu, avant frais */
   recetteVente: number;
+  /** € de frais fixes pour pouvoir vendre son surplus ; déjà retirés du gain */
+  fraisVente: number;
   /** € de courant acheté, hors abonnement */
   factureReseau: number;
   /** € d'abonnement du semestre : le même avec ou sans panneaux, donc absent du gain */

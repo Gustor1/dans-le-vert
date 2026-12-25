@@ -3,7 +3,7 @@ import { DONNEES } from '../donnees';
 import { effetEvenement, tirerEvenement } from '../evenements/index';
 import { COUT_ACHAT, installer, raisonRefus } from './achats';
 import { aleaDuTour, facteurMeteo, meteoDuTour } from './alea';
-import { APPAREILS_REFERENCE, compterEuros, factureReference, type Prix } from './economie';
+import { APPAREILS_REFERENCE, compterEuros, factureReference, fraisVente, type Prix } from './economie';
 import { douchesDuJour } from './eau';
 import { consommationDuJour, multiplier, pasCreux, productionDuJour, repartirProduction, simulerJournee, totaliser } from './energie';
 import { CONFORT_EVENEMENT, CONFORT_VERT, MORAL_DEPART, accepter, confortAppareils, empechement, facteurFamille, moralSuivant, penible } from './famille';
@@ -158,6 +158,7 @@ export function jouer(etat: Etat, choix: Choix, options: { phrase?: boolean } = 
     heures: { ...journee.appareils },
     douches: douchesDuJour(foyer, saison, journee.appareils.ballon),
     ...journee.euros,
+    fraisVente: fraisVente(saison),
     abonnement: (DONNEES.abonnement.valeur * JOURS[saison]) / 365,
     factureSansPanneaux: reference,
     depense,

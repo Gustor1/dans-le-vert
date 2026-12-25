@@ -1,4 +1,5 @@
 // Euros d'une saison, à partir de la journée type.
+import { DONNEES } from '../donnees';
 import { consommationDuJour, pasCreux, type Journee } from './energie';
 import { NB_PAS } from './horloge';
 import { JOURS } from './hypotheses';
@@ -23,8 +24,11 @@ export function factureReference(foyer: FoyerId, saison: Saison, voiture: boolea
   return s * JOURS[saison];
 }
 
+/** Vendre son surplus a un prix fixe : des frais de gestion ajoutés à l'abonnement, même si on vend très peu. */
+export const fraisVente = (saison: Saison): number => (DONNEES.fraisVente.valeur * JOURS[saison]) / 365;
+
 export function compterEuros(j: Journee, saison: Saison, reference: number, prix: Prix): { gain: number; recetteVente: number; factureReseau: number } {
   const factureReseau = (j.achatPlein * prix.plein + j.achatCreux * prix.creux) * JOURS[saison];
   const recetteVente = j.vendu * JOURS[saison] * prix.vente;
-  return { gain: reference - factureReseau + recetteVente, recetteVente, factureReseau };
+  return { gain: reference - factureReseau + recetteVente - fraisVente(saison), recetteVente, factureReseau };
 }

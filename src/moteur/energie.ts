@@ -11,6 +11,7 @@ export const PERIODES: readonly Periode[] = ['matin', 'midi', 'soir', 'nuit'];
 /** 48 valeurs, de 0 h à 24 h. */
 export type Courbe = Float64Array;
 type Heures = Record<Appareil, Heure>;
+const PERIODE_DU_PAS: readonly Periode[] = Array.from({ length: NB_PAS }, (_, i) => periodeDuPas(i));
 
 /** Production d'une journée type, avant découpage. */
 export function productionDuJour(saison: Saison, puissance: number, facteur: number): number {
@@ -34,9 +35,9 @@ function fixe(foyer: FoyerId, saison: Saison) {
   let r = bases.get(cle);
   if (!r) {
     const f = FOYERS[foyer];
-    const somme = f.profil.reduce((s, x) => s + x, 0);
+    const somme = f.profil[saison].reduce((s, x) => s + x, 0);
     r = {
-      base: Float64Array.from({ length: NB_PAS }, (_, i) => (f.base[saison] * f.profil[i >> 1]!) / somme / 2),
+      base: Float64Array.from({ length: NB_PAS }, (_, i) => (f.base[saison] * f.profil[saison][i >> 1]!) / somme / 2),
       soir: Uint8Array.from({ length: NB_PAS }, (_, i) => (periodeDuPas(i) === 'soir' ? 1 : 0)),
       creux: Uint8Array.from({ length: NB_PAS }, (_, i) => (dansPlages(i / 2, f.heuresCreuses[saison]) ? 1 : 0)),
     };
@@ -62,77 +63,104 @@ export function consommationDuJour(foyer: FoyerId, saison: Saison, heures: Heure
   return c;
 }
 
-export interface Journee { flux: FluxPeriode[]; vendu: number; achatPlein: number; achatCreux: number }
+export interface Echanges { vendu: number; achatPlein: number; achatCreux: number }
+export interface Journee extends Echanges { flux: FluxPeriode[] }
+
+// Tampons du dernier calcul, une valeur par demi-heure : évite d'allouer à chaque essai (le pilotage en fait des centaines).
+const DIRECT = new Float64Array(NB_PAS), SURPLUS = new Float64Array(NB_PAS), MANQUE = new Float64Array(NB_PAS);
+const ENTREE = new Float64Array(NB_PAS), SORTIE = new Float64Array(NB_PAS), STOCK = new Float64Array(NB_PAS);
+const RESERVE = new Float64Array(NB_PAS);
+
+/** Une journée de batterie en partant de ce stock ; rend le stock de fin. */
+function passer(depart: number, creux: Uint8Array, capacite: number, rendement: number): number {
+  let stock = depart;
+  for (let k = 0; k < NB_PAS; k++) {
+    const i = (PREMIER_PAS + k) % NB_PAS;
+    const entree = Math.max(0, Math.min(SURPLUS[i]!, (capacite - stock) / rendement));
+    stock = Math.min(capacite, stock + entree * rendement);
+    const sortie = Math.min(MANQUE[i]!, Math.max(0, stock - (creux[i] ? RESERVE[i]! : 0)));
+    stock -= sortie;
+    ENTREE[i] = entree;
+    SORTIE[i] = sortie;
+    STOCK[i] = stock;
+  }
+  return stock;
+}
 
 /**
  * garder : le surplus charge la batterie. Elle sert d'abord aux heures pleines ; en heures creuses, elle ne donne
  * que ce que les heures pleines suivantes n'utiliseront pas avant le prochain surplus de soleil.
  * Journée cyclique : la batterie finit la journée avec ce qu'elle avait en la commençant.
  */
+function calculerJournee(production: Courbe, consommation: Courbe, creux: Uint8Array, capacite: number, mode: ModeBatterie): void {
+  const rendement = DONNEES.rendementBatterie.valeur;
+  for (let i = 0; i < NB_PAS; i++) {
+    const direct = SIMULTANEITE * Math.min(production[i]!, consommation[i]!);
+    DIRECT[i] = direct;
+    SURPLUS[i] = production[i]! - direct;
+    MANQUE[i] = consommation[i]! - direct;
+  }
+  if (mode !== 'garder' || capacite <= 0) {
+    ENTREE.fill(0);
+    SORTIE.fill(0);
+    STOCK.fill(0);
+    return;
+  }
+  let r = 0;
+  for (let k = 2 * NB_PAS - 1; k >= 0; k--) {
+    const i = k % NB_PAS;
+    RESERVE[i] = r; // besoin cher à venir, après cette demi-heure
+    if (SURPLUS[i]! * rendement > MANQUE[i]!) r = 0;
+    else if (!creux[i]) r += MANQUE[i]!;
+  }
+  let s = 0;
+  for (let i = 0; i < 8; i++) {
+    const f = passer(s, creux, capacite, rendement);
+    if (f === s) return; // déjà cyclique : les tampons sont bons
+    const proche = Math.abs(f - s) < 1e-10;
+    s = f;
+    if (proche) { passer(s, creux, capacite, rendement); return; }
+  }
+  let bas = 0, haut = capacite;
+  for (let i = 0; i < 45; i++) { const m = (bas + haut) / 2; if (passer(m, creux, capacite, rendement) > m) bas = m; else haut = m; }
+  passer(haut, creux, capacite, rendement);
+}
+
+/** Seulement les kWh achetés et vendus : assez pour compter les euros, bien plus rapide que simulerJournee. */
+export function echangesDuJour(production: Courbe, consommation: Courbe, creux: Uint8Array, capacite: number, mode: ModeBatterie): Echanges {
+  calculerJournee(production, consommation, creux, capacite, mode);
+  let vendu = 0, achatPlein = 0, achatCreux = 0;
+  for (let i = 0; i < NB_PAS; i++) {
+    vendu += SURPLUS[i]! - ENTREE[i]!;
+    if (creux[i]) achatCreux += MANQUE[i]! - SORTIE[i]!;
+    else achatPlein += MANQUE[i]! - SORTIE[i]!;
+  }
+  return { vendu, achatPlein, achatCreux };
+}
+
 export function simulerJournee(production: Courbe, consommation: Courbe, creux: Uint8Array, capacite: number, mode: ModeBatterie): Journee {
   const rendement = DONNEES.rendementBatterie.valeur;
-  const active = mode === 'garder' && capacite > 0;
-  const reserve = new Float64Array(NB_PAS);
-  if (active) {
-    let r = 0;
-    for (let k = 2 * NB_PAS - 1; k >= 0; k--) {
-      const i = k % NB_PAS;
-      reserve[i] = r; // besoin cher à venir, après cette demi-heure
-      const direct = SIMULTANEITE * Math.min(production[i]!, consommation[i]!);
-      const surplus = production[i]! - direct, manque = consommation[i]! - direct;
-      if (surplus * rendement > manque) r = 0;
-      else if (!creux[i]) r += manque;
-    }
+  calculerJournee(production, consommation, creux, capacite, mode);
+  const flux = {} as Record<Periode, FluxPeriode>;
+  for (const periode of PERIODES) {
+    flux[periode] = { periode, production: 0, consommation: 0, panneauxVersMaison: 0, panneauxVersBatterie: 0, panneauxVersReseau: 0,
+      batterieVersMaison: 0, reseauVersMaison: 0, achatCreux: 0, pertes: 0, stock: 0 };
   }
-  const flux: Record<Periode, FluxPeriode> = {} as Record<Periode, FluxPeriode>;
-  const passer = (depart: number, noter: boolean): number => {
-    let stock = depart;
-    if (noter) for (const periode of PERIODES) {
-      flux[periode] = { periode, production: 0, consommation: 0, panneauxVersMaison: 0, panneauxVersBatterie: 0, panneauxVersReseau: 0,
-        batterieVersMaison: 0, reseauVersMaison: 0, achatCreux: 0, pertes: 0, stock: 0 };
-    }
-    for (let k = 0; k < NB_PAS; k++) {
-      const i = (PREMIER_PAS + k) % NB_PAS;
-      const prod = production[i]!, conso = consommation[i]!;
-      const direct = SIMULTANEITE * Math.min(prod, conso);
-      const surplus = prod - direct, manque = conso - direct;
-      let entree = 0, sortie = 0;
-      if (active) {
-        entree = Math.max(0, Math.min(surplus, (capacite - stock) / rendement));
-        stock = Math.min(capacite, stock + entree * rendement);
-        sortie = Math.min(manque, Math.max(0, stock - (creux[i] ? reserve[i]! : 0)));
-        stock -= sortie;
-      }
-      if (!noter) continue;
-      const f = flux[periodeDuPas(i)];
-      f.production += prod;
-      f.consommation += conso;
-      f.panneauxVersMaison += direct;
-      f.panneauxVersBatterie += entree;
-      f.panneauxVersReseau += surplus - entree;
-      f.batterieVersMaison += sortie;
-      f.reseauVersMaison += manque - sortie;
-      if (creux[i]) f.achatCreux += manque - sortie;
-      f.pertes += entree * (1 - rendement);
-      f.stock = stock;
-    }
-    return stock;
-  };
-  let s = 0;
-  if (active) {
-    let trouve = false;
-    for (let i = 0; i < 8 && !trouve; i++) {
-      const f = passer(s, false);
-      trouve = Math.abs(f - s) < 1e-10;
-      s = f;
-    }
-    if (!trouve) {
-      let bas = 0, haut = capacite;
-      for (let i = 0; i < 45; i++) { const m = (bas + haut) / 2; if (passer(m, false) > m) bas = m; else haut = m; }
-      s = haut;
-    }
+  for (let k = 0; k < NB_PAS; k++) {
+    const i = (PREMIER_PAS + k) % NB_PAS;
+    const entree = ENTREE[i]!, achete = MANQUE[i]! - SORTIE[i]!;
+    const f = flux[PERIODE_DU_PAS[i]!];
+    f.production += production[i]!;
+    f.consommation += consommation[i]!;
+    f.panneauxVersMaison += DIRECT[i]!;
+    f.panneauxVersBatterie += entree;
+    f.panneauxVersReseau += SURPLUS[i]! - entree;
+    f.batterieVersMaison += SORTIE[i]!;
+    f.reseauVersMaison += achete;
+    if (creux[i]) f.achatCreux += achete;
+    f.pertes += entree * (1 - rendement);
+    f.stock = STOCK[i]!;
   }
-  passer(s, true);
   const liste = PERIODES.map((p) => flux[p]);
   const creuses = liste.reduce((n, f) => n + f.achatCreux, 0);
   return {

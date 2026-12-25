@@ -14,8 +14,9 @@ export const SIMULTANEITE = 0.8;
 export const DUREE_MACHINE = 2;
 export const DUREE_VOITURE = 2;
 
-/** Effet brut du temps sur la production, avant recalage (voir alea.ts : la moyenne de saison vaut 1). */
-export const EFFET_METEO: Record<Meteo, number> = { soleil: 1.25, nuages: 1, gris: 0.65 };
+/** Effet brut du temps de la saison sur la production, avant recalage (voir alea.ts : la moyenne vaut 1).
+ *  Exagéré pour le jeu : d'une année à l'autre, une vraie saison varie plutôt de 5 à 10 %. */
+export const EFFET_METEO: Record<Meteo, number> = { soleil: 1.18, nuages: 1, gris: 0.75 };
 export const PROBA_METEO: Record<Saison, Record<Meteo, number>> = {
   ete: { soleil: 0.45, nuages: 0.35, gris: 0.2 },
   hiver: { soleil: 0.25, nuages: 0.35, gris: 0.4 },
@@ -35,8 +36,8 @@ export const KWC_PAR_PANNEAU = 0.5;
 /** Taille d'un achat. */
 export const PAS_PANNEAU = 1;
 export const PAS_BATTERIE = 2;
-/** Place sur le toit et dans le garage. */
-export const PUISSANCE_MAX = 9;
+/** Place sur le toit et dans le garage. Au-delà de 6 kWc, il faudrait souvent changer l'arrivée électrique. */
+export const PUISSANCE_MAX = 6;
 export const BATTERIE_MAX = 15;
 /** Un achat est refusé s'il fait passer le compte sous cette limite (€). */
 export const LIMITE_DETTE = -6000;

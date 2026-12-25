@@ -10,7 +10,7 @@ export const EAU_FROIDE: Record<Saison, number> = { ete: 16, hiver: 9 };
 const CHAUDE = 55;
 const DOUCHE = 40;
 /** L'eau froide qui entre par le bas se mélange : tout le ballon n'est pas utilisable. */
-const PART_UTILE = 0.85;
+const PART_UTILE = 0.75;
 /** Le ballon perd un peu de chaleur, heure après heure. */
 const PERTE_PAR_HEURE = 0.008;
 const KWH_PAR_LITRE_DEGRE = 1.163e-3;
