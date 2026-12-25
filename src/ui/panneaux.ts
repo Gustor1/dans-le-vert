@@ -1,6 +1,6 @@
 // Les panneaux du bas : du HTML seulement. La logique est dans jeu.ts, le ruban de la journée dans ruban.ts.
-import type { Achat, Appareil, Bilan, Choix, Etat, Evenement, FoyerId, ModeBatterie, OffreAchat, TotauxEnergie } from '../moteur/types';
-import { LISTE_FOYERS, anneeDuTour, saisonDuTour } from '../moteur';
+import type { Achat, Appareil, Bilan, Choix, Etat, Evenement, FoyerId, ModeBatterie, OffreAchat, Saison, TotauxEnergie } from '../moteur/types';
+import { LISTE_FOYERS, NB_TOURS, anneeDuTour, saisonDuTour, type Rentabilite } from '../moteur';
 import { FORMES_FLUX } from '../scene';
 import { portrait } from './famille';
 import { cetteSaison, euros, eurosSignes, gainAffiche, kwh, meteoReelle, moisSaison, nomSaison, phraseMeteo, txt } from './format';
@@ -10,11 +10,11 @@ const BATTERIE: { id: ModeBatterie; nom: string }[] = [
   { id: 'garder', nom: 'Stocker pour ce soir' },
   { id: 'vendre', nom: 'Vendre le surplus' },
 ];
-const NOMS_ACHATS: Record<Achat, string> = { panneau: 'Panneaux', batterie: 'Batterie', pilotage: 'Pilotage' };
+const NOMS_ACHATS: Record<Achat, string> = { kit: 'Petit kit', panneau: 'Panneaux', batterie: 'Batterie', pilotage: 'Pilotage' };
 
 export function panneauTitre(o: { reprise: string | null }): string {
   return `
-    <p class="accroche">Ton panneau solaire a coûté cher. Tu as 20&nbsp;ans pour repasser dans le vert.</p>
+    <p class="accroche">Tu viens d'acheter un panneau solaire. Tu as 20&nbsp;ans pour le rembourser.</p>
     <div class="actions">
       ${o.reprise ? `<button type="button" class="plaque plaque-seconde" data-action="jouer">Nouvelle partie</button>` : ''}
       <button type="button" class="plaque" data-action="${o.reprise ? 'reprendre' : 'jouer'}">${o.reprise ? `<span>Reprendre</span><small>${txt(o.reprise)}</small>` : 'Jouer'}</button>
@@ -68,22 +68,32 @@ export function panneauMatin(etat: Etat, choix: Choix, r: ReglagesMatin, offre: 
     </div>`;
 }
 
-export function panneauAchats(etat: Etat, liste: OffreAchat[], choisi: Achat | null): string {
+/** « Rapporte 101 € par an, remboursé en 3 ans ». C'est la question que tout le monde se pose. */
+function retour(r: Rentabilite, etat: Etat): string {
+  const reste = Math.ceil((NB_TOURS - etat.tour) / 2);
+  if (r.parAn < 1) return '<b class="non">Ne te rapporterait rien</b> pour l\'instant.';
+  const an = `Rapporte ${euros(r.parAn)} par an.`;
+  if (r.ans === null) return `${an} <b class="non">Jamais remboursé.</b>`;
+  const ans = `${r.ans}\u00a0an${r.ans > 1 ? 's' : ''}`;
+  return r.ans > reste ? `${an} <b class="non">Remboursé en ${ans}, il t'en reste ${reste}.</b>` : `${an} <b class="oui">Remboursé en ${ans}.</b>`;
+}
+
+export function panneauAchats(etat: Etat, liste: OffreAchat[], choisi: Achat | null, rend: (a: Achat) => Rentabilite, intro: string): string {
   const ligne = (valeur: string, picto: NomPicto, titre: string, detail: string, cout: string, apres: string, possible: boolean, coche: boolean): string => `
     <label class="offre">
       <input type="radio" name="achat" value="${valeur}" ${coche ? 'checked' : ''} ${possible ? '' : 'disabled'} />
       <span class="offre-corps">${pictos[picto]}
-        <span class="offre-texte"><b>${txt(titre)}</b><small>${txt(detail)}</small></span>
+        <span class="offre-texte"><b>${txt(titre)}</b><small>${detail}</small></span>
         ${cout ? `<span class="offre-prix"><b>${cout}</b><small>${apres}</small></span>` : ''}
       </span>
     </label>`;
   return `
     <header class="enseigne enseigne-simple"><div>
-      <h2 tabindex="-1">Investir</h2><p>Un seul achat par saison.</p>
+      <h2 tabindex="-1">Tu investis ?</h2><p>${txt(intro)}</p>
     </div></header>
     <div class="offres" role="radiogroup" aria-label="Investir">
       ${ligne('', 'rien', 'Rien cette fois', 'Ton compte reste tel quel.', '', '', true, choisi === null)}
-      ${liste.map((o) => ligne(o.achat, o.achat, o.titre, o.possible ? o.detail : (o.raison ?? o.detail), euros(o.cout),
+      ${liste.map((o) => ligne(o.achat, o.achat === 'kit' ? 'panneau' : o.achat, o.titre, o.possible ? retour(rend(o.achat), etat) : txt(o.raison ?? o.detail), euros(o.cout),
         o.possible ? `te remet à ${eurosSignes(etat.compte - o.cout)}` : 'pas possible', o.possible, choisi === o.achat)).join('')}
     </div>
     <div class="actions"><button type="button" class="plaque" data-action="valider-achat">C'est décidé</button></div>`;
@@ -146,7 +156,17 @@ function facture(b: Bilan): string {
   </div>`;
 }
 
-export function panneauSoir(b: Bilan, o: { fin: string | null }): string {
+/** Les années défilent toutes seules, avec les habitudes du joueur. */
+export function panneauAvance(): string {
+  return `
+    <header class="enseigne enseigne-simple"><div><h2 tabindex="-1">Les années passent</h2><p>Tes réglages tournent tout seuls.</p></div></header>
+    <p class="calendrier" aria-hidden="true"><span class="cal-an"></span><span class="cal-saison"></span></p>
+    <p class="cal-gain" aria-hidden="true"></p>
+    <div class="actions"><button type="button" class="lien" data-action="passer">Toucher l'écran pour passer</button></div>`;
+}
+export const calendrier = (annee: number, saison: Saison): [string, string] => [`Année ${annee}`, nomSaison(saison)];
+
+export function panneauSoir(b: Bilan, o: { bouton: string }): string {
   const gain = gainAffiche(b);
   const mot = gain === 0 ? 'ni gagné, ni perdu' : `${gain > 0 ? 'gagnés' : 'perdus'} ${cetteSaison(b.saison)}`;
   return `
@@ -158,8 +178,6 @@ export function panneauSoir(b: Bilan, o: { fin: string | null }): string {
     <p class="phrase">${txt(b.phrase)}</p>
     <details class="detail"><summary>Où est passée l'énergie ?</summary>${energies(b.semestre)}${facture(b)}</details>
     <div class="actions">
-      ${o.fin ? `<button type="button" class="plaque" data-action="terminer">${txt(o.fin)}</button>` : `
-      ${b.tour > 0 ? `<button type="button" class="plaque plaque-seconde" data-action="memes"><span>Mêmes réglages</span><small>que l'${b.saison === 'ete' ? 'hiver' : 'été'} d'avant</small></button>` : ''}
-      <button type="button" class="plaque" data-action="suivant">Jour suivant</button>`}
+      <button type="button" class="plaque" data-action="suivant">${txt(o.bouton)}</button>
     </div>`;
 }

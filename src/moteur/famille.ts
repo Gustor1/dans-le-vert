@@ -3,14 +3,16 @@
 // L'eau chaude, elle, suit une vraie logique de ballon : voir eau.ts.
 import { douchesDuJour } from './eau';
 import { FOYERS } from './foyers';
-import { recouvrement } from './horloge';
+import { dansPlage, modulo, pasDeLHeure, recouvrement } from './horloge';
 import { DUREE_MACHINE, DUREE_VOITURE } from './hypotheses';
-import type { Appareil, Etat, FoyerId, Heure, Saison } from './types';
+import type { Appareil, Etat, FoyerId, Heure, Plage, Saison } from './types';
 
 export const MORAL_DEPART = 70;
 /** Sans rien de particulier, le moral revient vers cette valeur : on se remet d'une mauvaise saison. */
 const MORAL_REPOS = 60;
 const RETOUR = 0.15;
+/** Être réveillé juste avant le réveil gêne moins qu'en pleine nuit : part de la gêne selon les heures qui restaient à dormir. */
+const FIN_DE_NUIT = [{ reste: 1, part: 0.25 }, { reste: 2, part: 0.5 }] as const;
 /** Points de moral par heure de sommeil gâchée par la machine, avec un maximum. */
 const BRUIT_PAR_HEURE = -6;
 const BRUIT_MAX = -12;
@@ -31,17 +33,30 @@ export const humeur = (moral: number): Humeur =>
 export const CONSO_SOIR: Record<Humeur, number> = { forme: 0.95, bien: 1, fatigue: 1.15, bout: 1.35 };
 export const facteurFamille = (moral: number): number => CONSO_SOIR[humeur(moral)];
 
-export interface Bruit { qui: string; heures: number }
+export interface Bruit { qui: string; heures: number; /** heures gâchées, allégées en fin de nuit */ gene: number; /** réveil dans les 2 dernières heures de la nuit */ fin: boolean }
+const longueur = (p: Plage): number => (p.fin - p.debut + 24) % 24;
+/** Une sieste est courte : tout y compte pareil. */
+const estSieste = (p: Plage): boolean => longueur(p) < 4;
+/** Ce que pèse le bruit pendant cette demi-heure de sommeil : 1 en pleine nuit, moins juste avant le réveil. */
+export function poidsSommeil(p: Plage, h: Heure): number {
+  if (!dansPlage(h, p)) return 0;
+  const reste = (p.fin - h + 24) % 24;
+  return estSieste(p) ? 1 : FIN_DE_NUIT.find((f) => reste <= f.reste)?.part ?? 1;
+}
 /** Qui la machine réveille, et combien d'heures. */
 export function bruit(foyer: FoyerId, h: Heure): Bruit[] {
-  return FOYERS[foyer].sommeil.map((d) => ({ qui: d.qui, heures: recouvrement(h, DUREE_MACHINE, [d]) })).filter((b) => b.heures > 0);
+  return FOYERS[foyer].sommeil.map((d) => {
+    let gene = 0;
+    for (let i = 0; i < DUREE_MACHINE * 2; i++) gene += poidsSommeil(d, modulo(pasDeLHeure(h) + i) / 2) / 2;
+    return { qui: d.qui, heures: recouvrement(h, DUREE_MACHINE, [d]), gene, fin: !estSieste(d) && dansPlage(h, d) && poidsSommeil(d, h) < 1 };
+  }).filter((b) => b.heures > 0);
 }
 
 /** Points de moral dus à un appareil lancé à cette heure. */
 export function confort(foyer: FoyerId, a: Appareil, saison: Saison, h: Heure): number {
   if (a === 'machine') {
-    const heures = Math.max(0, ...bruit(foyer, h).map((b) => b.heures));
-    return heures > 0 ? Math.max(BRUIT_MAX, heures * BRUIT_PAR_HEURE) : MACHINE_TRANQUILLE;
+    const gene = Math.max(0, ...bruit(foyer, h).map((b) => b.gene));
+    return gene > 0 ? Math.max(BRUIT_MAX, gene * BRUIT_PAR_HEURE) : MACHINE_TRANQUILLE;
   }
   if (a === 'ballon') return douchesDuJour(foyer, saison, h).reduce((s, d) => s + EAU[d.eau], 0);
   return 1;

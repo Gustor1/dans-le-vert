@@ -7,7 +7,7 @@ import { appareilDuFoyer, consommationDuJour, echangesDuJour, pasCreux, producti
 import { FREQUENCE_EXTREME, JOURS, PROBA_METEO } from '../src/moteur/hypotheses';
 import {
   FOYERS, LIMITE_DETTE, LISTE_FOYERS, NB_TOURS, PUISSANCE_MAX, SOLEIL, accepter, bruit, choixParDefaut, confort, dansPlages, direHeure,
-  douchesDuJour, empechement, humeur, jouer, nouvellePartie, offres, penible, recouvrement, voitureLa,
+  coutsAppareil, douchesDuJour, empechement, humeur, jouer, nouvellePartie, offres, penible, recouvrement, rentabilite, voitureLa,
   type Appareil, type Bilan, type Choix, type Etat, type Evenement, type FluxPeriode, type FoyerId, type Heure, type ModeBatterie,
   type Saison, type TotauxEnergie,
 } from '../src/moteur/index';
@@ -279,7 +279,7 @@ describe('partie', () => {
 
   it('démarre dans le rouge, sans événement la première année, puis la voiture arrive', () => {
     const e = nouvellePartie(4);
-    expect(e.compte).toBeCloseTo(-(DONNEES.coutPanneaux.valeur / 2 + DONNEES.coutBatterie.valeur));
+    expect(e.compte).toBeCloseTo(-(DONNEES.coutKit.valeur / 2 + DONNEES.coutBatterie.valeur));
     expect(e.evenement).toBeNull();
     expect(tour(e, choixParDefaut(e)).etat.evenement).toBeNull();
     let x = e;
@@ -516,12 +516,25 @@ describe('la famille', () => {
   it('la machine réveille ceux qui dorment, et seulement eux', () => {
     for (const foyer of IDS) for (const h of HEURES) {
       const b = bruit(foyer, h);
-      expect(b).toEqual(FOYERS[foyer].sommeil.map((d) => ({ qui: d.qui, heures: recouvrement(h, 2, [d]) })).filter((x) => x.heures > 0));
+      expect(b.map(({ qui, heures }) => ({ qui, heures }))).toEqual(FOYERS[foyer].sommeil.map((d) => ({ qui: d.qui, heures: recouvrement(h, 2, [d]) })).filter((x) => x.heures > 0));
       expect(confort(foyer, 'machine', 'ete', h) < 0).toBe(b.length > 0);
     }
     expect(bruit('diallo', 10).map((b) => b.qui)).toContain('Awa');
     expect(bruit('weber', 13).map((b) => b.qui)).toEqual(['Marcel']);
     expect(bruit('martin', 13)).toEqual([]);
+  });
+
+  it('juste avant le réveil, la machine gêne moins qu\'en pleine nuit ; une sieste compte toujours', () => {
+    const c = (f: FoyerId, h: Heure): number => confort(f, 'machine', 'ete', h);
+    for (const f of ['martin', 'weber'] as const) {
+      expect(c(f, 2)).toBeLessThan(c(f, 5));
+      expect(c(f, 5)).toBeLessThan(c(f, 6));
+      expect(c(f, 6)).toBeLessThan(0);
+      expect(penible(f, 'machine', 'ete', 2)).toBe(true);
+      expect(penible(f, 'machine', 'ete', 6)).toBe(false);
+      expect(bruit(f, 6).every((b) => b.fin)).toBe(true);
+    }
+    expect(bruit('weber', 13)[0]).toMatchObject({ qui: 'Marcel', gene: 1.5, fin: false });
   });
 
   it('garde un moral entre 0 et 100, et le bilan suit l\'état', () => {
@@ -565,6 +578,31 @@ describe('la famille', () => {
       const fin = (machine: Heure) => somme(Array.from({ length: 15 }, (_, g) => partie(g, avec({ machine }), nouvellePartie(g, foyer)).etat.compte)) / 15;
       const jour = Math.max(...[9, 11, 15, 16].filter((h) => confort(foyer, 'machine', 'ete', h) > 0).map(fin));
       expect(jour, foyer).toBeGreaterThan(fin(dort(foyer)));
+    }
+  });
+});
+
+describe('le prix sous le doigt et le remboursement', () => {
+  it('annonce exactement ce que la journée coûtera, quand la météo prévue est la bonne', () => {
+    for (const foyer of IDS) {
+      const e = nouvellePartie(3, foyer);
+      const c = choixParDefaut(e);
+      const couts = coutsAppareil(e, c.appareils, 'machine', c.batterie);
+      expect(couts).toHaveLength(48);
+      const b = jouer(e, c).bilan;
+      if (b.meteo !== b.meteoPrevue) continue;
+      const autre = jouer(e, { ...c, appareils: { ...c.appareils, machine: 13 } }).bilan;
+      expect(couts[c.appareils.machine * 2]! - couts[26]!).toBeCloseTo(autre.gain - b.gain, 6);
+    }
+  });
+
+  it('le petit kit se rembourse vite, des panneaux posés plus lentement, une batterie sans surplus jamais', () => {
+    for (const foyer of IDS) {
+      const e = nouvellePartie(3, foyer), c = choixParDefaut(e);
+      const [kit, panneau, batterie] = (['kit', 'panneau', 'batterie'] as const).map((a) => rentabilite(e, c, a));
+      expect(kit!.ans).toBeLessThanOrEqual(5);
+      expect(panneau!.ans).toBeGreaterThan(kit!.ans!);
+      expect(batterie!.ans).toBeNull();
     }
   });
 });

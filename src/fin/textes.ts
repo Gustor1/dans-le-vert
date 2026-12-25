@@ -16,6 +16,7 @@ export function eurosSignes(x: number): string {
 export const euros = (x: number): string => `${nombre(Math.abs(Math.round(x)))}${ESP}€`;
 
 export const NOMS_ACHATS: Record<Achat, [string, string]> = {
+  kit: ['petit kit', 'petit kit'],
   panneau: ['panneaux', 'panneaux'],
   batterie: ['batterie', 'batterie'],
   pilotage: ['pilotage', 'pilotage'],
@@ -107,7 +108,7 @@ export function verdict(r: Resume, graine: number): string {
 }
 
 export function listeAchats(r: Resume): { achat: Achat; fois: number }[] {
-  return (['panneau', 'batterie', 'pilotage'] as Achat[])
+  return (['kit', 'panneau', 'batterie', 'pilotage'] as Achat[])
     .map((achat) => ({ achat, fois: r.achats.filter((a) => a.achat === achat).length }))
     .filter((x) => x.fois > 0);
 }

@@ -36,8 +36,14 @@ export const KWC_PAR_PANNEAU = 0.5;
 /** Taille d'un achat. */
 export const PAS_PANNEAU = 1;
 export const PAS_BATTERIE = 2;
-/** Premier tour où l'on peut investir : le jeu présente d'abord la machine, le chauffe-eau et la batterie, un par tour. */
+/** Tours où le joueur règle sa maison lui-même. Entre deux, ses habitudes continuent et les années défilent.
+ *  D'abord une nouveauté par tour : machine, chauffe-eau, batterie, achats. Le tour 10 est celui de la voiture. */
+export const ARRETS: readonly number[] = [0, 1, 2, 3, 6, 10, 15, 20];
+/** Premier arrêt où l'on peut investir. */
 export const TOUR_INVESTIR = 3;
+/** Un kit à brancher soi-même = 1 panneau. Un seul de plus que celui du départ : au-delà, on passe par un installateur. */
+export const PAS_KIT = 0.5;
+export const KITS_MAX = 1;
 /** Place sur le toit et dans le garage. Au-delà de 6 kWc, il faudrait souvent changer l'arrivée électrique. */
 export const PUISSANCE_MAX = 6;
 export const BATTERIE_MAX = 15;

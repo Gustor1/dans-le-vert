@@ -256,7 +256,7 @@ const acheter = (e: Etat, c: Choix, r: () => number, chance: number, sauf?: stri
 };
 const JOUEURS: Record<string, Joueur> = {
   'ne touche à rien': () => {},
-  'tout à 13 h': (e, c) => { c.appareils = { machine: 13, ballon: 13, voiture: 13 }; if (e.puissance < 4 && offres(e)[0]!.possible) c.achat = 'panneau'; },
+  'tout à 13 h': (e, c) => { c.appareils = { machine: 13, ballon: 13, voiture: 13 }; if (e.puissance < 4 && offres(e).find((o) => o.achat === 'panneau')!.possible) c.achat = 'panneau'; },
   'tout en rentrant': (_e, c) => { c.appareils = { machine: 19, ballon: 19, voiture: 18 }; },
   'tout la nuit': (e, c, r) => { c.appareils = { machine: 2, ballon: 2, voiture: 2 }; acheter(e, c, r, 0.2, 'pilotage'); },
   'essaie au hasard': (e, c, r) => { c.appareils = auHasard(r); c.batterie = un(r, ['garder', 'garder', 'vendre'] as const); acheter(e, c, r, 0.2, 'pilotage'); },

@@ -51,7 +51,8 @@ describe.each(IDS)('équilibre du jeu : %s', (foyer) => {
   });
 
   it('l\'énorme batterie finit sous la même installation sans batterie', () => {
-    for (const panneaux of [0, 1, 3]) {
+    // Avec 3 achats de panneaux, il ne reste de la place que pour une ou deux batteries : ce n'est plus une énorme batterie.
+    for (const panneaux of [0, 1]) {
       const [avec, sans] = comparer(N, [
         { id: 'avec', nom: 'avec', creer: () => panneauxPuisBatteries(panneaux, true) },
         { id: 'sans', nom: 'sans', creer: () => panneauxPuisBatteries(panneaux, false) },
@@ -228,12 +229,12 @@ describe('decisionsCles', () => {
   });
 
   it('accuse l\'achat raté, avec le même effet que la partie rejouée sans lui', () => {
-    // Un seul achat : une batterie très tardive, qui n'a pas le temps de se rembourser.
+    // Trois batteries pour un seul panneau : elles restent presque vides.
     let vus = 0;
     for (const foyer of IDS) {
-      const partie = (tour: number) => jouerPartie(5, (e) => ({ ...choixParDefaut(e), achat: e.tour === tour ? 'batterie' : null }), foyer);
-      const avec = partie(36), sans = partie(-1);
-      const d = decisionsCles(avec.historique, 5, foyer).find((x) => x.tour === 36);
+      const partie = (sauf: number) => jouerPartie(5, (e) => ({ ...choixParDefaut(e), achat: [3, 6, 10].includes(e.tour) && e.tour !== sauf ? 'batterie' : null }), foyer);
+      const avec = partie(-1), sans = partie(3);
+      const d = decisionsCles(avec.historique, 5, foyer).find((x) => x.tour === 3);
       if (!d) continue; // d'autres décisions ont compté plus
       vus++;
       expect(d.impact).toBeLessThan(-500);

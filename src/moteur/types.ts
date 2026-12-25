@@ -15,7 +15,7 @@ export type Appareil = 'machine' | 'ballon' | 'voiture';
  * vendre  : le surplus part au réseau, la batterie ne travaille pas.
  */
 export type ModeBatterie = 'garder' | 'vendre';
-export type Achat = 'panneau' | 'batterie' | 'pilotage';
+export type Achat = 'kit' | 'panneau' | 'batterie' | 'pilotage';
 export type TypeEvenement = 'canicule' | 'hiver-gris' | 'hausse-prix' | 'panne' | 'batterie-vieillit';
 
 export interface OptionEvenement { id: string; titre: string; detail: string; cout: number }

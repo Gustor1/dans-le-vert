@@ -62,19 +62,19 @@ export function meilleurReglage(etat: Etat, achat: Achat | null, evenement: stri
  * Nombre d'achats de chaque sorte, faits dès que la banque le permet : panneaux, puis pilotage, puis batterie.
  * Une recherche libre du calendrier, tour par tour, ne trouve pas mieux que cet ordre et ce rythme.
  */
-export interface Plan { panneau: number; batterie: number; pilotage: number }
+export interface Plan { kit: number; panneau: number; batterie: number; pilotage: number }
 /** Plus rien après l'année 12 : trop tard pour rembourser. */
 const DERNIER_ACHAT = 23;
 type Fait = Record<Achat, number>;
 const faits = (etat: Etat): Fait => {
-  const f: Fait = { panneau: 0, batterie: 0, pilotage: 0 };
+  const f: Fait = { kit: 0, panneau: 0, batterie: 0, pilotage: 0 };
   for (const b of etat.historique) if (b.choix.achat) f[b.choix.achat]++;
   return f;
 };
 
 function prochainAchat(etat: Etat, plan: Plan, fait: Fait): Achat | null {
   if (etat.tour > DERNIER_ACHAT) return null;
-  for (const a of ['panneau', 'pilotage', 'batterie'] as const) {
+  for (const a of ['kit', 'panneau', 'pilotage', 'batterie'] as const) {
     if (fait[a] >= plan[a]) continue;
     // On garde l'argent pour l'achat le plus utile : rien de plus petit en attendant.
     return peutAcheter(etat, a) ? a : null;
@@ -124,7 +124,7 @@ export function chercherPlan(foyer: FoyerId, memo: Memo): Plan {
     if (n === undefined) notes.set(cle, n = moyenne(MONDES, (m) => imaginer(nouvellePartie(m, foyer), p, memo)));
     return n;
   };
-  let plan: Plan = { panneau: 2, batterie: 0, pilotage: 0 };
+  let plan: Plan = { kit: 1, panneau: 1, batterie: 0, pilotage: 0 };
   let mieux = note(plan);
   const essayer = (change: Partial<Plan>): boolean => {
     const p = { ...plan, ...change };
@@ -140,7 +140,7 @@ export function chercherPlan(foyer: FoyerId, memo: Memo): Plan {
       essayer({ panneau: p + 1 }), essayer({ panneau: p - 1 }),
       // Une batterie ne vaut qu'avec assez de panneaux : on les essaie aussi ensemble.
       essayer({ batterie: b + 1 }), essayer({ panneau: p + 1, batterie: b + 1 }), essayer({ panneau: p - 1, batterie: b + 1 }),
-      essayer({ batterie: b - 1 }), essayer({ pilotage: 1 - plan.pilotage }),
+      essayer({ batterie: b - 1 }), essayer({ pilotage: 1 - plan.pilotage }), essayer({ kit: 1 - plan.kit }),
     ].some(Boolean);
   }
   return plan;

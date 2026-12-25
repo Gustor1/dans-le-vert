@@ -1,6 +1,7 @@
 import './fin.css';
 import type { Etat } from '../moteur/types';
 import { FOYERS, LISTE_FOYERS, humeur, type Humeur } from '../moteur';
+import { DONNEES } from '../donnees';
 import { creerCourbe } from './courbe';
 import { entier, eurosSignes, NOMS_ACHATS, resumeCourbe, resumer, verdict, type Resume } from './textes';
 
@@ -8,6 +9,8 @@ export interface OptionsFin {
   etat: Etat;
   bonne: number[];
   decisions: { tour: number; titre: string; texte: string; impact: number }[];
+  /** la même partie, jouée autrement */
+  scenarios: { nom: string; final: number }[];
   rejouer(): void;
   /** Si la promesse rend 'copie', l'écran le dit au joueur. */
   partager(): void | Promise<'partage' | 'copie' | 'annule'>;
@@ -111,6 +114,47 @@ function tableau(r: Resume, bonne: number[]): HTMLElement {
   return d;
 }
 
+/** Une barre par façon de jouer, de part et d'autre du zéro, la meilleure en haut. */
+function scenarios(o: OptionsFin, final: number): HTMLElement {
+  const lignes = [...o.scenarios.map((s) => ({ ...s, toi: false })), { nom: 'Toi', final, toi: true }].sort((a, b) => b.final - a.final);
+  const bas = Math.min(0, ...lignes.map((l) => l.final)), haut = Math.max(0, ...lignes.map((l) => l.final));
+  const pct = (x: number): number => (100 * (x - bas)) / (haut - bas || 1);
+  const s = el('section', 'fin-scenarios');
+  s.append(el('h2', '', 'Et si tu avais fait autrement ?'), el('p', 'fin-sous', 'Même famille, même météo, après 20 ans.'));
+  const ul = el('ul');
+  for (const l of lignes) {
+    const li = el('li', `${l.final < 0 ? 'fin-perte' : 'fin-gain'}${l.toi ? ' fin-toi' : ''}`);
+    const barre = el('span', 'fin-barre');
+    barre.setAttribute('aria-hidden', 'true');
+    const trait = el('i'), zero = el('u');
+    trait.style.cssText = `left:${pct(Math.min(0, l.final)).toFixed(1)}%;width:${Math.max(1, pct(Math.max(0, l.final)) - pct(Math.min(0, l.final))).toFixed(1)}%`;
+    zero.style.left = `${pct(0).toFixed(1)}%`;
+    barre.append(trait, zero);
+    li.append(el('span', 'fin-nom', l.nom), el('b', '', eurosSignes(l.final)), barre);
+    ul.append(li);
+  }
+  s.append(ul);
+  return s;
+}
+
+const centimes = (x: number): string => `${String(Math.round(x * 100))}\u00a0c`;
+function aRetenir(): HTMLElement {
+  const s = el('section', 'fin-retenir');
+  s.append(el('h2', '', 'À retenir'));
+  const ul = el('ol');
+  for (const [titre, texte] of [
+    ['Le soleil vaut plus chez toi.', `Un kWh utilisé à la maison évite d'en acheter un à ${centimes(DONNEES.prixPlein.valeur)}. Vendu, il rapporte ${centimes(DONNEES.prixVente.valeur)}.`],
+    ['Petit et bien utilisé, ça se rembourse vite.', 'Un kit posé soi-même coûte peu, et la maison utilise presque tout ce qu\'il produit.'],
+    ['Trop gros, ça ne se rembourse pas.', 'Une batterie garde le midi pour le soir, pas l\'été pour l\'hiver. Plus elle est grosse, plus elle reste vide.'],
+  ] as const) {
+    const li = el('li');
+    li.append(el('b', '', titre), el('span', '', texte));
+    ul.append(li);
+  }
+  s.append(ul);
+  return s;
+}
+
 /**
  * À afficher avant de calculer la bonne stratégie (jusqu'à 1,5 s). La promesse est tenue une fois l'écran peint :
  * `await ecranAttente(hote)`, puis le calcul, puis `creerEcranFin(hote, …)`, qui le remplace.
@@ -155,7 +199,7 @@ export function creerEcranFin(hote: HTMLElement, o: OptionsFin): void {
   if (o.bonne.length) courbe.append(el('p', 'fin-cle', 'Trait plein : toi. En pointillé : une bonne stratégie, avec la même famille et la même météo, sans connaître l\'avenir.'));
   courbe.append(tableau(r, o.bonne));
 
-  racine.append(tete, mot, courbe);
+  racine.append(tete, mot, ...(o.scenarios.length ? [scenarios(o, r.final)] : []), courbe);
 
   if (o.decisions.length) {
     const s = el('section', 'fin-decisions');
@@ -176,6 +220,8 @@ export function creerEcranFin(hote: HTMLElement, o: OptionsFin): void {
     s.append(liste);
     racine.append(s);
   }
+
+  racine.append(aRetenir());
 
   const autres = el('section', 'fin-autres');
   autres.append(el('h2', '', 'Et dans une autre maison ?'));

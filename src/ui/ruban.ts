@@ -1,9 +1,9 @@
 // Le ruban de la journée : une vraie horloge de 0 h à 24 h, commune à tous les appareils.
 // On y voit les heures creuses et le soleil prévu ; dessous, une rangée par appareil, avec son bloc à faire glisser.
 import './ruban.css';
-import { FOYERS, SOLEIL, appareilDuFoyer, bruit, direHeure, douchesDuJour, empechement, productionDuJour } from '../moteur';
+import { FOYERS, SOLEIL, appareilDuFoyer, bruit, direHeure, douchesDuJour, empechement, productionDuJour, recouvrement } from '../moteur';
 import type { Appareil, Etat, Heure, Meteo, Plage, Saison } from '../moteur/types';
-import { NOMS_APPAREILS, deA, ensoleillement, finDe, liste, tarif, txt } from './format';
+import { NOMS_APPAREILS, cetteSaison, deA, ensoleillement, euros, finDe, liste, tarif, txt } from './format';
 import { pictos, repereEau } from './pictos';
 
 export interface OptionsRuban {
@@ -11,8 +11,10 @@ export interface OptionsRuban {
   saison: Saison;
   appareils: Appareil[];
   heures: Record<Appareil, Heure>;
-  /** l'appareil dont la ligne d'aide parle au départ, ou null pour la consigne */
-  touche: Appareil | null;
+  /** l'appareil dont la ligne d'aide parle au départ : 'pire' pour celui qui perd le plus d'argent, null pour la consigne */
+  touche: Appareil | 'pire' | null;
+  /** ce que l'appareil ajoute à la facture de la saison, pour chacun des 48 départs, les autres restant où ils sont */
+  couts(a: Appareil, heures: Record<Appareil, Heure>): number[];
   /** à chaque demi-heure franchie */
   bouger(a: Appareil, h: Heure): void;
   /** quand le doigt se lève, ou un peu après la dernière touche du clavier ; `raison` si l'heure voulue était impossible */
@@ -85,7 +87,7 @@ function sommeils(nuits: Nuit[], h: Heure, duree: number, parHeure: number): str
     for (const b of blocs) libres = libres.flatMap((l) => (b.fin <= l.debut || b.debut >= l.fin ? [l] : [{ debut: l.debut, fin: b.debut }, { debut: b.fin, fin: l.fin }]));
     const l = libres.filter((x) => x.fin > x.debut).sort((x, y) => y.fin - y.debut - (x.fin - x.debut))[0];
     const place = l ? (l.fin - l.debut) * parHeure : 0;
-    return `<span class="zone zone-dodo" style="${enPlace(n.debut, n.fin)}"></span>${l && place >= 18
+    return `<span class="zone zone-dodo" style="${enPlace(n.debut, n.fin)}">${n.fin < 24 && n.fin - n.debut > 2 ? '<i class="fin-de-nuit" style="width:' + ((2 / (n.fin - n.debut)) * 100).toFixed(1) + '%"></i>' : ''}</span>${l && place >= 18
       ? `<span class="zone zone-dit" style="${enPlace(l.debut, l.fin)}">${pictos.dort}${quiTient([liste(n.gens), n.gens.join(', '), n.gens[0]!], place - 19)}</span>` : ''}`;
   }).join('');
 }
@@ -101,9 +103,29 @@ function reperes(etat: Etat, saison: Saison, h: Heure, parHeure: number): string
   return l.map((d, i) => `<i class="trait-eau" style="left:${pct(d.heure + 0.25)}"></i><span class="eau eau-${d.eau}" style="left:${(x[i]! / parHeure / 24 * 100).toFixed(2)}%">${repereEau(d.eau, d.bain)}</span>`).join('');
 }
 
+const LE: Record<Appareil, string> = { machine: 'la machine', ballon: 'l\'eau', voiture: 'la voiture' };
 const PRIX = { creuses: 'heures creuses', pleines: 'heures pleines', cheval: 'à cheval sur les deux prix' } as const;
 const LUMIERE = { plein: 'en plein soleil', peu: 'un peu de soleil', sans: 'sans soleil' } as const;
 const EAUX = { chaude: 'chaude', tiede: 'tiède', froide: 'froide' } as const;
+
+/** Pas cher, moyen ou cher : la bande sous la rangée, à lire au milieu du bloc. */
+type Niveau = 'bas' | 'moyen' | 'haut';
+/** En dessous, l'écart ne vaut pas la peine d'en parler. */
+const ECART_MINI = 1;
+function niveau(c: number, min: number, max: number): Niveau {
+  const part = max - min < ECART_MINI ? 0 : (c - min) / (max - min);
+  return part <= 0.2 ? 'bas' : part <= 0.7 ? 'moyen' : 'haut';
+}
+function bande(couts: number[], duree: number): string {
+  const min = Math.min(...couts), max = Math.max(...couts);
+  const bouts: { debut: number; fin: number; n: Niveau }[] = [];
+  for (let i = 0; i < 48; i++) {
+    const n = niveau(couts[(i - Math.round(duree) + 48) % 48]!, min, max);
+    const b = bouts.at(-1);
+    if (b?.n === n) b.fin = (i + 1) / 2; else bouts.push({ debut: i / 2, fin: (i + 1) / 2, n });
+  }
+  return bouts.map((b) => `<i data-n="${b.n}" style="${enPlace(b.debut, b.fin)}"></i>`).join('');
+}
 
 export function creerRuban(hote: HTMLElement, o: OptionsRuban): void {
   const { etat, saison } = o;
@@ -129,6 +151,7 @@ export function creerRuban(hote: HTMLElement, o: OptionsRuban): void {
           <p class="rang-tete" aria-hidden="true"><b>${NOMS_APPAREILS[a]}</b><span class="rang-heures"></span></p>
           <div class="rang-piste" aria-hidden="true">${a === 'voiture' ? absences(etat, parHeure) : ''}<div class="reperes"></div>
             <span class="bloc">${pictos[a]}</span><span class="bloc" hidden></span></div>
+          <div class="bande" aria-hidden="true"></div>
           <input type="range" min="0" max="23.5" step="0.5" name="heure-${a}" aria-label="${NOMS_APPAREILS[a]}, heure de départ" />
         </div>`).join('')}
     </div>
@@ -137,7 +160,7 @@ export function creerRuban(hote: HTMLElement, o: OptionsRuban): void {
 
   const sommeil = (h: Heure): string => {
     const b = bruit(etat.foyer, h).map((x) => x.qui);
-    return b.length ? `réveille ${liste(b)}` : `${foyer.porteParole.machine} tranquille`;
+    return b.length ? `réveille ${liste(b)}${bruit(etat.foyer, h).every((x) => x.fin) ? ' un peu avant l\'heure' : ''}` : `${foyer.porteParole.machine} tranquille`;
   };
   const eaux = (h: Heure): string => {
     const mauvaises = douchesDuJour(etat.foyer, saison, h).filter((d) => d.eau !== 'chaude');
@@ -158,14 +181,32 @@ export function creerRuban(hote: HTMLElement, o: OptionsRuban): void {
   const rangs = new Map<Appareil, { dessiner(): void }>();
   function aider(a: Appareil | null, raison: string | null = null): void {
     aide.classList.toggle('non', raison !== null);
-    if (!a) aide.textContent = 'Fais glisser la machine au bon moment.';
+    if (!a) aide.innerHTML = 'Fais glisser la machine vers le vert.';
     else if (raison) aide.textContent = raison;
     else {
       const t = tarif(etat.foyer, saison, heures[a], duree[a]);
       const l = ensoleillement(saison, etat.prevision.meteo, heures[a], duree[a]);
-      aide.innerHTML = `${pictos[a]}<b data-tarif="${t}">${PRIX[t]}</b>, ${LUMIERE[l]}`;
+      const c = couts.get(a)!, prix = c[heures[a] * 2]!, min = Math.min(...c), plus = Math.round(prix) - Math.round(min);
+      const n = niveau(prix, min, Math.max(...c));
+      const ou = l === 'plein' && etat.puissance >= 1 && t !== 'creuses' ? LUMIERE.plein : PRIX[t];
+      // Deux appareils en même temps se disputent le soleil : c'est souvent là que part l'argent.
+      const ensemble = n === 'bas' ? undefined : o.appareils.find((b) => b !== a && recouvrement(heures[a], duree[a], [{ debut: heures[b], fin: finDe(heures[b], duree[b]) }]) > 0);
+      const note = ensemble ? `en même temps que ${LE[ensemble]}` : ou;
+      aide.innerHTML = `${pictos[a]}<b class="prix" data-n="${n}">${euros(prix)}</b> ${ensemble ? '' : `${cetteSaison(saison)}, `}${plus < ECART_MINI ? 'au meilleur prix' : `${euros(plus)} de trop`} <small>${note}</small>`;
     }
   }
+
+  const couts = new Map<Appareil, number[]>();
+  /** Bouger un appareil change aussi ce que coûtent les autres : ils se partagent le soleil. */
+  function compter(): void {
+    for (const a of o.appareils) {
+      const c = o.couts(a, heures);
+      couts.set(a, c);
+      hote.querySelector(`.rang[data-app="${a}"] .bande`)!.innerHTML = bande(c, duree[a]);
+    }
+  }
+  compter();
+  if (o.touche === null) hote.classList.add('guide');
 
   for (const rang of hote.querySelectorAll<HTMLElement>('.rang')) {
     const a = rang.dataset.app as Appareil;
@@ -230,6 +271,7 @@ export function creerRuban(hote: HTMLElement, o: OptionsRuban): void {
       const dessus = ecart >= -0.75 && ecart <= duree[a] + 0.75;
       prise = dessus ? ecart : duree[a] / 2;
       rang.classList.add('glisse');
+      hote.classList.remove('guide');
       champ.focus({ preventScroll: true });
       aider(a);
       suivre(ev);
@@ -239,6 +281,7 @@ export function creerRuban(hote: HTMLElement, o: OptionsRuban): void {
       if (prise === null) return;
       prise = null;
       rang.classList.remove('glisse');
+      compter();
       if (heures[a] !== avant || raison) o.poser(a, raison);
     };
     rang.addEventListener('pointerup', lacher);
@@ -251,10 +294,11 @@ export function creerRuban(hote: HTMLElement, o: OptionsRuban): void {
       const voulu = Number(champ.value);
       aller(voulu, Math.sign(voulu - heures[a]));
       clearTimeout(attente);
-      attente = window.setTimeout(() => { if (hote.isConnected) o.poser(a, raison); }, 450);
+      attente = window.setTimeout(() => { if (hote.isConnected) { compter(); o.poser(a, raison); } }, 450);
     });
     champ.addEventListener('focus', () => { if (prise === null) aider(a); });
   }
   for (const r of rangs.values()) r.dessiner();
-  aider(o.touche);
+  const perte = (a: Appareil): number => couts.get(a)![heures[a] * 2]! - Math.min(...couts.get(a)!);
+  aider(o.touche === 'pire' ? [...o.appareils].sort((a, b) => perte(b) - perte(a))[0]! : o.touche);
 }

@@ -15,6 +15,7 @@
 | fraisVente | 11,81 € TTC/an | [CRE, TURPE 7 : 9,84 € HT par an de gestion en plus dès que du surplus part au réseau, TVA 20 % ajoutée](https://www.cre.fr/fileadmin/Documents/Deliberations/2026/260521_2026-105_Evolution_TURPE_7_HTA-BT.pdf) | 2026-05-21 | page ouverte | Facturés avec l’abonnement, même si on donne le surplus. À 1,1 centime, il faut vendre environ 1 070 kWh par an pour les couvrir. |
 | indexationVente | 0,02 par an | [photovoltaique.info, arrêté du 1er juin 2026](https://www.photovoltaique.info/fr/tarifs-dachat-et-autoconsommation/tarifs-dachat/arrete-tarifaire-en-vigueur/tarifs-de-vente-et-primes-autoconsommation-100kwc/) | 2026-06-01 | page ouverte |  |
 | haussePrix | 0,02 par an | [Hypothèse prudente ; le kWh Base 6 kVA est passé de 0,1503 € (août 2016) à 0,2001 € (août 2026), soit 2,9 % par an](https://baremes.ipp.eu/parameters/tarifs-reglementes-energie/tarifs_energie.tarifs_reglementes_edf.prix_unitaire_base_edf_ttc/table/) | 2026 | choix du jeu | Personne ne connaît les prix des 20 prochaines années. Le passé a été irrégulier : pic à 0,2516 € en février 2024, puis baisse. |
+| coutKit | 580 € TTC/kWc, à poser soi-même | [Selectra, relevé de janvier 2026 : 290 € en moyenne pour un kit de 500 Wc à brancher](https://selectra.info/energie/solaire/kit-panneaux) | 2026-01 | extrait | Comparateur commercial, sans batterie. Les prix vont du simple au double, et les fixations peuvent s’ajouter. |
 | coutPanneaux | 2000 € TTC/kWc posé | [photovoltaique.info : 1,4 à 2,3 € TTC/Wc entre 3 et 9 kWc ; 6 000 à 8 000 € pour 3 kWc posés](https://www.photovoltaique.info/fr/preparer-un-projet/quel-modele-economique/connaitre-les-couts-et-evaluer-la-rentabilite/couts-dinvestissement/) | 2026-12-18 | page ouverte | Bas de la fourchette des 3 kWc. Dans le jeu on achète 1 kWc à la fois ; en vrai, une si petite pose coûterait sans doute plus cher au kWc. |
 | coutBatterie | 600 € TTC/kWh installé | [ADEME, citée par photovoltaique.info : 500 à 700 € TTC par kWh installé](https://www.photovoltaique.info/fr/actualites/detail/publication-rapport-de-lademe-concernant-le-secteur-des-batteries-residentielles/) | 2026-12-04 | page ouverte | Milieu de la fourchette. Une petite batterie coûte souvent plus cher au kWh. |
 | coutPilotage | 500 € posé | [Routeur solaire : 250 à 700 € posé](https://www.potentielsolaire.com/routeur-solaire-chauffe-eau) | 2026 | extrait |  |
@@ -74,11 +75,13 @@ Le texte de la CRE cite « 7 h à 11 h ou 17 h à 23 h » comme heures à dépla
 
 | Hausse par an | Nora | Josette | Awa |
 |---|---|---|---|
-| 0 % | − 416 € | + 42 € | + 14 € |
-| 2 % (retenu) | + 1 717 € | + 2 328 € | + 2 372 € |
-| 3 % | + 2 992 € | + 3 687 € | + 3 816 € |
+| 0 % | + 1 230 € | + 1 725 € | + 1 242 € |
+| 2 % (retenu) | + 3 135 € | + 3 782 € | + 3 273 € |
+| 3 % | + 4 276 € | + 5 015 € | + 4 530 € |
 
-La page dit « plus de 2 000 € plus bas », donc tout juste remboursé, sans hausse. À refaire si l'équilibre du jeu change.
+Petit kit seul, sans hausse : + 1 795 €, + 2 068 €, + 1 806 €. Il bat alors les panneaux posés.
+
+La page dit « environ 2 000 € plus bas », mais toujours dans le vert. À refaire si l'équilibre du jeu change.
 
 ## Reste à vérifier
 
@@ -88,3 +91,4 @@ La page dit « plus de 2 000 € plus bas », donc tout juste remboursé, sans h
 4. **Prix d'un chantier de 1 kWc** : aucun prix français publié trouvé. Le jeu garde 2 000 €/kWc, donc il est trop généreux pour les petits achats.
 5. **Pilotage** : 500 € vient d'une fourchette pour un routeur de chauffe-eau. Le jeu pilote aussi la machine et la voiture.
 6. **Prix du courant** : la grille retenue date du 1er août 2026. À relire dès qu'une nouvelle est publiée.
+7. **Petit kit à poser soi-même** : 290 € vient d'un comparateur commercial, lu en extrait. D'autres sites vont de 199 € à 800 € pour 500 à 900 Wc. Chercher un prix chez une source indépendante.

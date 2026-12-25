@@ -54,7 +54,7 @@ export function acheterSiPossible(etat: Etat, ...ordre: Achat[]): Achat | null {
   return ordre.find((a) => peutAcheter(etat, a)) ?? null;
 }
 
-const nbPanneauxAchetes = (e: Etat): number => Math.round((e.panneaux - 1) / 2);
+const nbPanneauxAchetes = (e: Etat): number => Math.floor((e.panneaux - 1) / 2);
 
 /** Panneaux seuls, au plus `max` achats, puis batteries sans limite si `batteries`. */
 export function panneauxPuisBatteries(max: number, batteries: boolean): Politique {
@@ -70,7 +70,7 @@ export function politiqueAuHasard(graine: number): Politique {
   return (e) => {
     const c = choixParDefaut(e);
     for (const a of APPAREILS) c.appareils = { ...c.appareils, [a]: parmi(HEURES) };
-    const achats: (Achat | null)[] = [null, 'panneau', 'batterie', 'pilotage'];
+    const achats: (Achat | null)[] = [null, 'kit', 'panneau', 'batterie', 'pilotage'];
     const achat = parmi(achats);
     return {
       ...c,
@@ -82,12 +82,14 @@ export function politiqueAuHasard(graine: number): Politique {
 }
 
 export const STRATEGIES: Strategie[] = [
+  { id: 'kit', nom: 'Bons horaires et petit kit', evidente: false, creer: () => (e) => ({ ...reglageAttentif(e), achat: acheterSiPossible(e, 'kit') }) },
+  { id: 'horaires', nom: 'Bons horaires, sans achat', evidente: false, creer: () => reglageAttentif },
   { id: 'rien', nom: 'Ne rien acheter', evidente: true, creer: () => choixParDefaut },
   {
     id: 'tout', nom: 'Tout acheter au plus vite', evidente: true,
     creer: () => (e) => {
       // Tourne entre les trois achats pour vraiment tout prendre.
-      const ordre: Achat[] = e.tour % 2 === 0 ? ['pilotage', 'panneau', 'batterie'] : ['pilotage', 'batterie', 'panneau'];
+      const ordre: Achat[] = e.tour % 2 === 0 ? ['panneau', 'batterie', 'pilotage', 'kit'] : ['batterie', 'panneau', 'pilotage', 'kit'];
       return { ...reglageAttentif(e), achat: acheterSiPossible(e, ...ordre) };
     },
   },
@@ -111,8 +113,8 @@ export const STRATEGIES: Strategie[] = [
     id: 'attentif', nom: 'Joueur attentif', evidente: false,
     creer: () => (e) => ({
       ...reglageAttentif(e),
-      // Des panneaux tôt, sans excès ; il arrête d'investir quand il reste trop peu d'années.
-      achat: e.tour <= 14 && nbPanneauxAchetes(e) < (e.voiture ? 3 : 2) ? acheterSiPossible(e, 'panneau') : null,
+      // Le petit kit d'abord, puis des panneaux, sans excès ; il arrête d'investir quand il reste trop peu d'années.
+      achat: e.tour > 14 ? null : e.panneaux < 2 ? acheterSiPossible(e, 'kit') : nbPanneauxAchetes(e) < (e.voiture ? 2 : 1) ? acheterSiPossible(e, 'panneau') : null,
     }),
   },
 ];

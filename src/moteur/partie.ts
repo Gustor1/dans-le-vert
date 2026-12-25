@@ -17,7 +17,7 @@ export function saisonDuTour(tour: number): Saison { return tour % 2 === 0 ? 'et
 export function anneeDuTour(tour: number): number { return Math.floor(tour / 2) + 1; }
 
 const MODES: readonly ModeBatterie[] = ['garder', 'vendre'];
-const ACHATS: readonly Achat[] = ['panneau', 'batterie', 'pilotage'];
+const ACHATS: readonly Achat[] = ['kit', 'panneau', 'batterie', 'pilotage'];
 const APPAREILS: readonly Appareil[] = ['machine', 'ballon', 'voiture'];
 
 function previsionDuTour(graine: number, tour: number, evenement: Evenement | null): Etat['prevision'] {
@@ -30,7 +30,7 @@ export function nouvellePartie(graine: number, foyer: FoyerId = 'martin'): Etat 
     graine,
     foyer,
     tour: 0,
-    compte: -(DEPART.puissance * DONNEES.coutPanneaux.valeur + DEPART.batterie * DONNEES.coutBatterie.valeur),
+    compte: -(DEPART.puissance * DONNEES.coutKit.valeur + DEPART.batterie * DONNEES.coutBatterie.valeur),
     puissance: DEPART.puissance,
     panneaux: Math.round(DEPART.puissance / KWC_PAR_PANNEAU),
     batterie: DEPART.batterie,

@@ -20,12 +20,23 @@
 .colonnes { position: absolute; inset: 70px 0 0; border-radius: 0 0 6px 6px; overflow: hidden; }
 .colonnes i { position: absolute; top: 0; bottom: 0; background: var(--creux); }
 
-.rang { position: relative; padding: 2px 0 5px; border-top: 1.500px solid var(--encre); cursor: grab; touch-action: pan-y; min-height: 48px; }
+.rang { position: relative; padding: 2px 0 3px; border-top: 1.500px solid var(--encre); cursor: grab; touch-action: pan-y; min-height: 48px; }
 .rang.glisse { cursor: grabbing; }
 .rang > * { pointer-events: none; }
 .rang-tete { position: relative; display: flex; justify-content: space-between; align-items: baseline; padding: 2px 6px 1px; font: 700 15px/1 var(--police-titre); }
 .rang-heures { font-weight: 800; font-variant-numeric: tabular-nums; }
 .rang-piste { position: relative; height: 28px; }
+/* combien ça coûte, à lire sous le bloc : le rouge est aussi rayé et plus haut */
+.bande { position: relative; height: 9px; margin-top: 3px; }
+.bande i { position: absolute; bottom: 0; height: 5px; background: #4E9B4B; }
+.bande i[data-n='moyen'] { height: 7px; background: #E0A526; }
+.bande i[data-n='haut'] { height: 9px; background: repeating-linear-gradient(-45deg, #C4492F 0 4px, #F0B7A4 4px 6px); }
+.fin-de-nuit { position: absolute; top: 0; bottom: 0; right: 0; background: linear-gradient(90deg, transparent, var(--rose)); }
+.guide .bloc::before, .guide .bloc::after { position: absolute; top: 50%; font: 800 30px/1 var(--police-titre); color: var(--encre); text-shadow: 0 0 3px var(--creme), 0 0 3px var(--creme), 0 0 3px var(--creme); }
+.guide .bloc::before { content: '\2039'; right: 100%; margin-right: 5px; animation: guide-g 1s ease-in-out infinite; }
+.guide .bloc::after { content: '\203A'; left: 100%; margin-left: 5px; animation: guide-d 1s ease-in-out infinite; }
+@keyframes guide-g { from { transform: translate(3px, -54%); } 50% { transform: translate(-5px, -54%); } to { transform: translate(3px, -54%); } }
+@keyframes guide-d { from { transform: translate(-3px, -54%); } 50% { transform: translate(5px, -54%); } to { transform: translate(-3px, -54%); } }
 .rang input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; }
 
 .zone { position: absolute; top: 0; bottom: 0; overflow: hidden; display: flex; align-items: center; justify-content: center; gap: 3px; font: 700 13px/1 var(--police-texte); white-space: nowrap; }
@@ -63,6 +74,10 @@
 .ruban-aide .picto { display: inline-block; width: 19px; height: 19px; margin: -4px 6px -4px 0; vertical-align: baseline; }
 .ruban-aide b[data-tarif='creuses'] { color: var(--sapin); }
 .ruban-aide b[data-tarif='pleines'] { color: var(--tuile-texte); }
+.ruban-aide .prix { font: 800 20px/1 var(--police-titre); }
+.ruban-aide .prix[data-n='bas'] { color: var(--sapin); }
+.ruban-aide .prix[data-n='haut'] { color: var(--tuile-texte); }
+.ruban-aide small { font-size: 13px; opacity: .8; }
 .ruban-aide.non { font-weight: 700; color: var(--tuile-texte); }
 
 @media (max-height: 740px) {
@@ -72,6 +87,8 @@
   .rang-piste { height: 25px; }
   .rang[data-app='ballon'] .rang-piste { height: 42px; }
   .ruban[data-rangs='1'] .rang-piste { height: 38px; }
+  .bande { margin-top: 2px; height: 7px; }
+  .bande i { height: 4px; } .bande i[data-n='moyen'] { height: 5px; } .bande i[data-n='haut'] { height: 7px; }
   .ruban-aide { padding-top: 4px; min-height: 18px; font-size: 14px; }
 }
 @media (max-height: 640px) {
@@ -82,3 +99,4 @@
   .rang[data-app='ballon'] .rang-piste { height: 38px; }
   .bloc .picto { width: 18px; height: 18px; }
 }
+@media (prefers-reduced-motion: reduce) { .guide .bloc::before, .guide .bloc::after { animation: none; transform: translateY(-54%); } }

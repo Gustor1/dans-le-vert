@@ -41,6 +41,7 @@ const LIGNES: Record<Cle, { nom: string; valeur: (n: number) => string }> = {
   fraisVente: { nom: 'Frais pour pouvoir vendre, par an', valeur: euros },
   haussePrix: { nom: 'Hausse du prix d’achat', valeur: parAn },
   indexationVente: { nom: 'Hausse du prix de vente', valeur: parAn },
+  coutKit: { nom: 'Petit kit à poser soi-même, pour 1 kWc', valeur: eurosRonds },
   coutPanneaux: { nom: 'Panneaux posés, pour 1 kWc', valeur: eurosRonds },
   coutBatterie: { nom: 'Batterie posée, pour 1 kWh', valeur: eurosRonds },
   coutPilotage: { nom: 'Pilotage automatique posé', valeur: eurosRonds },
@@ -62,7 +63,7 @@ const LIGNES: Record<Cle, { nom: string; valeur: (n: number) => string }> = {
 const GROUPES: { titre: string; cles: Cle[]; regles?: Regle[] }[] = [
   { titre: 'Les prix du courant', cles: ['prixPlein', 'prixCreux', 'abonnement', 'prixVente', 'fraisVente', 'haussePrix', 'indexationVente'] },
   { titre: 'Les règles et les habitudes', cles: [], regles: ['annexeCre', 'faqCre', 'heuresCreuses2026', 'courbes', 'bruit'] },
-  { titre: 'Le prix du matériel', cles: ['coutPanneaux', 'coutBatterie', 'coutPilotage', 'coutOnduleur'], regles: ['batterie'] },
+  { titre: 'Le prix du matériel', cles: ['coutKit', 'coutPanneaux', 'coutBatterie', 'coutPilotage', 'coutOnduleur'], regles: ['batterie'] },
   { titre: 'Le soleil et l’usure', cles: ['productionAnnuelle', 'partEte', 'usurePanneaux', 'viePanneaux', 'vieOnduleur', 'vieBatterie', 'usureBatterie', 'rendementBatterie'] },
   { titre: 'Ce que la maison consomme', cles: ['consommationAnnuelle', 'ballon', 'puissanceBallon', 'machine', 'voiture'] },
 ];
@@ -195,7 +196,7 @@ function leMoral(): string {
   const nuit = -confort('martin', 'machine', 'ete', 2);
   const jour = appareilDuFoyer(FOYERS.martin, 'machine', 'ete').kwh * (P - C);
   return `
-    <p>Le moral va de 0 à 100. <strong>Il est inventé pour le jeu</strong>, sans source. Une machine en pleine nuit retire ${nombre(nuit)}\u00a0points. Une douche froide en retire aussi.</p>
+    <p>Le moral va de 0 à 100. <strong>Il est inventé pour le jeu</strong>, sans source. Une machine en pleine nuit retire ${nombre(nuit)}\u00a0points. Juste avant le réveil, elle gêne moins : à 6\u00a0h, elle n’en retire que ${nombre(-confort('martin', 'machine', 'ete', 6), 1)}. Une douche froide en retire aussi.</p>
     <p>Une famille fatiguée consomme ${pourcent(CONSO_SOIR.fatigue - 1)} de plus le soir, et ${pourcent(CONSO_SOIR.bout - 1)} si elle est à bout. En forme, ${pourcent(1 - CONSO_SOIR.forme)} de moins. C’est inventé aussi.</p>
     <h3>Le bruit la nuit</h3>
     <p>Le <strong>tapage nocturne</strong> existe vraiment, de 22\u00a0h à 7\u00a0h. Lancer une machine la nuit n’est pas interdit. C’est gêner ses voisins qui peut coûter une amende (${voir('bruit', 'Service-Public')}).</p>
@@ -214,6 +215,10 @@ function leSoleil(): string {
     <p>Deux panneaux font 1\u00a0kWc. Près de Strasbourg, ils donnent environ ${kwh(DONNEES.productionAnnuelle.valeur)} par an, dont ${pourcent(DONNEES.partEte.valeur, 0)} d’avril à octobre.</p>
     <p>La courbe de la journée est <strong>calculée</strong> avec la position du soleil, pour un toit plein sud et sans ombre. Ce n’est pas une mesure. L’été, ${pourcent(part('ete', 11, 17), 0)} du soleil arrive entre 11\u00a0h et 17\u00a0h.</p>
     <p>Tout ne tombe pas au bon moment : un nuage passe, la bouilloire démarre. Le jeu compte que ${pourcent(SIMULTANEITE)} du soleil utilisable sert sur le moment. C’est un choix, sans source.</p>
+    <h3>Les années qui défilent</h3>
+    <p>Tu joues 8 saisons sur 40. Entre deux, le jeu calcule vraiment chaque saison, avec tes derniers réglages.</p>
+    <h3>« Remboursé en 10\u00a0ans »</h3>
+    <p>C’est une estimation avec <strong>tes réglages du moment</strong> et une météo moyenne. Elle ne compte ni les pannes, ni l’usure, ni la voiture qui arrive plus tard.</p>
     <h3>La météo</h3>
     <p>Une journée est répétée toute la saison : ${JOURS.ete}\u00a0jours l’été, ${JOURS.hiver} l’hiver. Les bonnes et les mauvaises années sont donc <strong>plus marquées que dans la vie</strong>. En moyenne, la production reste la bonne.</p>
     <h3>La batterie</h3>
@@ -224,14 +229,15 @@ function leSoleil(): string {
     <p>Canicule, hiver gris : ça existe, mais la date et la force sont choisies pour le jeu. Un hiver gris retire ${pourcent(1 - h.productionGris)} de production.</p>
     <h3>Les prix dans 20\u00a0ans</h3>
     <p>Personne ne les connaît. Le jeu ajoute ${parAn(DONNEES.haussePrix.valeur)}, plus deux hausses surprises de ${pourcent(h.hausse)} au maximum. Le kWh en heures pleines passe ainsi de ${centimes(P, 0)} à ${centimes(derniere, 0)} la dernière année, ou ${centimes(derniere * (1 + h.hausse) ** 2, 0)} avec les deux surprises.</p>
-    <p class="calcul-effet"><strong>Ce que ça change :</strong> beaucoup. Dans nos essais, si le prix ne montait pas du tout, le même joueur finirait plus de 2\u00a0000\u00a0€ plus bas : il rembourserait tout juste son installation.</p>
+    <p class="calcul-effet"><strong>Ce que ça change :</strong> beaucoup. Dans nos essais, si le prix ne montait pas du tout, le même joueur finirait environ 2\u00a0000\u00a0€ plus bas. Il resterait dans le vert, grâce au petit kit, mais des panneaux posés se rembourseraient à peine.</p>
     <h3>Le prix des panneaux</h3>
     <p>Le jeu compte ${eurosRonds(DONNEES.coutPanneaux.valeur)} par kWc, même pour deux panneaux. En vrai, un petit chantier coûte plus cher par panneau.</p>
+    <p>Ton panneau de départ et le petit kit sont à <strong>poser toi-même</strong> : ${eurosRonds(DONNEES.coutKit.valeur * 0.5)} le panneau. C’est un prix moyen de comparateur, sans la livraison ni les fixations. Il faut déclarer un tel kit à Enedis, c’est gratuit.</p>
     <p class="calcul-effet"><strong>Ce que ça change :</strong> le jeu est trop généreux quand tu achètes petit à petit.</p>`;
 }
 
 function leCompteur(): string {
-  const depart = DEPART.puissance * DONNEES.coutPanneaux.valeur + DEPART.batterie * DONNEES.coutBatterie.valeur;
+  const depart = DEPART.puissance * DONNEES.coutKit.valeur + DEPART.batterie * DONNEES.coutBatterie.valeur;
   return `
     <p class="calcul-formule"><span>facture évitée</span> <span><b>+</b> soleil vendu</span> <span><b>−</b> frais de vente</span> <span><b>−</b> achats</span></p>
     <p>La <strong>facture évitée</strong>, c’est la différence avec la même maison sans panneaux. Cette maison profite déjà des heures creuses. Déplacer un appareil peut donc te faire perdre un peu, si l’heure est mauvaise.</p>

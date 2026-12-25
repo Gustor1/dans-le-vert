@@ -48,6 +48,7 @@ const NOM: Record<Appareil, { sujet: string; objet: string; court: string; depar
   voiture: { sujet: 'Ta voiture', objet: 'ta voiture', court: 'voiture', depart: "s'est mise à charger", fait: 'a chargé', pronom: 'elle' },
 };
 const ACHAT: Record<Achat, { sujet: string; coute: string; replonge: string; travail: string }> = {
+  kit: { sujet: 'Ton petit kit', coute: 'coûte', replonge: 'te replonge', travail: 'son' },
   panneau: { sujet: 'Tes nouveaux panneaux', coute: 'coûtent', replonge: 'te replongent', travail: 'leur' },
   batterie: { sujet: 'Ta nouvelle batterie', coute: 'coûte', replonge: 'te replonge', travail: 'son' },
   pilotage: { sujet: 'Ton pilotage automatique', coute: 'coûte', replonge: 'te replonge', travail: 'son' },
@@ -252,7 +253,7 @@ function phrasesAchat(b: BilanSansPhrase, avant: Etat, achat: Achat, cout: numbe
     if (b.choix.batterie === 'vendre' && b.jour.vendue >= SEUIL) return [`${debut} et n'a pas encore servi : tu as choisi de vendre ton soleil`, `${debut}, mais tu vends ton soleil : elle n'a pas encore servi`];
     if (b.choix.batterie !== 'vendre') return [`${debut} et n'a presque rien stocké : ta maison n'avait pas de soleil en trop`, `${debut}, mais sans soleil en trop, elle n'a presque rien à stocker`];
   }
-  if (achat === 'panneau' && b.jour.vendue > b.jour.produite * 0.4 && b.jour.vendue >= 1) {
+  if ((achat === 'panneau' || achat === 'kit') && b.jour.vendue > b.jour.produite * 0.4 && b.jour.vendue >= 1) {
     return [`${debut} : sur ${kwh(b.jour.produite)} produits par jour, ${kwh(b.jour.vendue)} sont vendus presque rien`];
   }
   if (achat === 'pilotage') {
@@ -579,7 +580,7 @@ function causesBruit(m: Monde): Cause[] {
   const calmeH = meilleureHeure(m, 'machine');
   const echange = calmeH ? m.essai().gain - calmeH.gain : 0;
   const C = calmeH ? direHeure(calmeH.h) : '';
-  const heures = Math.max(...genes.map((g) => g.heures));
+  const heures = Math.max(...genes.map((g) => g.gene));
 
   const sieste = (d: Plage): boolean => d.debut >= 9 && d.debut < 18 && recouvrement(d.debut, 4, [d]) < 4;
   if (couches.length === 0 && !sieste(dormeurs[0]!)) {
@@ -593,9 +594,11 @@ function causesBruit(m: Monde): Cause[] {
   const qui = liste(vus.map((d) => d.qui));
   const d = vus[0]!;
   const deJour = d.debut >= 9 && d.debut < 18;
+  const finDeNuit = genes.every((g) => g.fin);
   // Couché depuis peu : la machine empêche de dormir. Sinon, elle réveille.
   const depuisPeu = vus.every((x) => (h - x.debut + 24) % 24 < 3);
-  const a = sieste(d) ? `a gâché la sieste ${de(d.qui)}`
+  const a = finDeNuit ? `a réveillé ${qui} un peu avant l'heure`
+    : sieste(d) ? `a gâché la sieste ${de(d.qui)}`
     : deJour && h !== d.debut ? `a réveillé ${d.qui}, qui dort le jour`
       : depuisPeu ? `a empêché ${qui} de dormir` : `a réveillé ${qui}`;
   const court = a.replace(', qui dort le jour', '');
@@ -603,6 +606,10 @@ function causesBruit(m: Monde): Cause[] {
   const autant = Math.abs(echange) < 0.5 ? 'autant' : 'presque autant';
   const v: string[] = [];
   if (!calmeH) v.push(`À ${H}, ta machine ${a}`);
+  else if (finDeNuit && echange >= EUROS_MIN) {
+    v.push(`À ${H}, ta machine ${a}, moins gênant qu'en pleine nuit, pour ${euros(echange)} de plus qu'à ${C} sur tout ${toute}`,
+      `Ta machine à ${H} t'a fait gagner ${euros(echange)} de plus qu'à ${C}, mais elle ${a}`);
+  }
   else if (echange >= EUROS_MIN) {
     v.push(`À ${H}, ta machine ${court}, pour ${echange < 20 ? 'seulement ' : ''}${euros(echange)} de plus qu'à ${C} sur tout ${toute}`,
       `Ta machine à ${H} t'a fait gagner ${euros(echange)} de plus qu'à ${C}, mais elle ${court}`,

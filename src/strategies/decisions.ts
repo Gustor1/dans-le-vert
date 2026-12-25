@@ -22,6 +22,7 @@ const MODE: Record<ModeBatterie, string> = {
   vendre: 'vendre le soleil en trop',
 };
 const NOM: Record<Achat, { titre: string; ton: string; plus: string }> = {
+  kit: { titre: 'Ton petit kit', ton: 'Ce kit', plus: 'Avec un petit kit de plus' },
   panneau: { titre: 'Tes panneaux', ton: 'Ces 2 panneaux', plus: 'Avec 2 panneaux de plus' },
   batterie: { titre: 'Ta batterie', ton: 'Cette batterie', plus: 'Avec 2 kWh de batterie de plus' },
   pilotage: { titre: 'Le pilotage', ton: 'Ce pilotage', plus: 'Avec le pilotage automatique' },
@@ -118,7 +119,7 @@ export function decisionsCles(historique: Bilan[], graine: number, foyer: FoyerI
   });
 
   // 2. L'achat qui a manqué, au premier moment possible.
-  for (const achat of ['panneau', 'batterie', 'pilotage'] as const) {
+  for (const achat of ['kit', 'panneau', 'batterie', 'pilotage'] as const) {
     if (achat === 'pilotage' && choix.some((c) => c.achat === 'pilotage')) continue;
     for (let t = 0; t < choix.length; t++) {
       if (choix[t]!.achat) continue;

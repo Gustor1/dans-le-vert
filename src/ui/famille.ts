@@ -24,6 +24,9 @@ const TETES: Record<FoyerId, readonly Prenom[]> = {
 const prenom = (nom: string): Personne => (Object.keys(NOMS) as Prenom[]).find((q) => NOMS[q] === nom) as Personne;
 export const MOTS: Record<Humeur, string> = { forme: 'en forme', bien: 'ça va', fatigue: 'fatiguée', bout: 'à bout' };
 
+/** Réveillé juste avant le réveil : ça râle à peine. */
+const UN_PEU_TOT = ['C\'est un peu tôt, mais j\'allais me lever.', 'Réveil avant l\'heure. Ça passe encore.', 'La machine sonne avant mon réveil. Bof.'];
+
 /* ---------- Ce que chacun dit de ce qui lui arrive ---------- */
 type Vecu = 'gene' | 'reveil' | Douche['eau'] | 'refus';
 const VECU: Record<Personne, Record<Vecu, readonly string[]>> = {
@@ -401,9 +404,10 @@ function reaction(a: Appareil, etat: Etat, saison: Saison, h: Heure, joue: Douch
       for (const d of FOYERS[foyer].sommeil) mines[prenom(d.qui)] = mineDe(effet);
       return { effet, mines, ligne: auTour(DIT[foyer].calme[m === 'nuit' ? 'soir' : m], tour) };
     }
-    const pire = Math.max(...reveilles.map((b) => b.heures));
-    for (const b of reveilles) mines[prenom(b.qui)] = mineDe((effet * b.heures) / pire);
-    const q = prenom(auTour(reveilles.filter((b) => b.heures === pire), tour).qui);
+    const pire = Math.max(...reveilles.map((b) => b.gene));
+    for (const b of reveilles) mines[prenom(b.qui)] = mineDe((effet * b.gene) / pire);
+    const q = prenom(auTour(reveilles.filter((b) => b.gene === pire), tour).qui);
+    if (!non && mines[q] !== 'mal' && reveilles.every((b) => b.fin)) return { effet, mines, ligne: [q, auTour(UN_PEU_TOT, tour)] };
     return dire(q, mines[q] === 'mal' ? 'reveil' : 'gene');
   }
   const douches = joue ?? douchesDuJour(foyer, saison, h);

@@ -73,8 +73,8 @@ h2:focus-visible, h2:focus { outline: none; }
 .jeu[data-phase='titre'] .planche { min-height: 0; }
 .planche-corps { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--ecart); }
 .planche-corps > .actions { margin-top: auto; }
-.jeu[data-phase='journee'] .planche-corps { justify-content: space-evenly; }
-.jeu[data-phase='journee'] .actions { margin-top: 0; }
+.jeu:is([data-phase='journee'], [data-phase='avance']) .planche-corps { justify-content: space-evenly; }
+.jeu:is([data-phase='journee'], [data-phase='avance']) .actions { margin-top: 0; }
 .entre { animation: entrer .32s cubic-bezier(.2, .9, .3, 1); }
 @keyframes entrer { from { opacity: 0; transform: translateY(14px); pointer-events: none; } to { opacity: 1; transform: none; pointer-events: none; } }
 
@@ -141,7 +141,7 @@ h2:focus-visible, h2:focus { outline: none; }
   content: ''; position: absolute; left: 50%; bottom: -10px; width: 17px; height: 17px; margin-left: -8.5px;
   background: var(--soleil); border: 2.5px solid var(--encre); border-radius: 50%;
 }
-.jeu[data-phase='journee'] { cursor: pointer; }
+.jeu:is([data-phase='journee'], [data-phase='avance']) { cursor: pointer; }
 
 .energies { display: grid; grid-template-columns: repeat(4, 1fr); text-align: center; }
 .energies li { display: grid; justify-items: center; align-content: start; gap: 1px; padding: 6px 2px; line-height: 1.1; }
@@ -201,8 +201,11 @@ h2:focus-visible, h2:focus { outline: none; }
 .offre-corps, .reponse { display: flex; align-items: center; gap: 10px; min-height: 58px; padding: 6px 8px; }
 .offre-corps .picto { width: 38px; height: 38px; flex: none; }
 .offre-texte { flex: 1; min-width: 0; }
-.offre-texte b { font: 700 17px/1.1 var(--police-titre); }
+.offre-texte > b { font: 700 17px/1.1 var(--police-titre); }
 .offre-texte small, .offre-prix small { display: block; font-size: 14px; line-height: 1.2; }
+
+.offre-texte small .oui { font: inherit; font-weight: 700; color: var(--sapin); }
+.offre-texte small .non { font: inherit; font-weight: 700; color: var(--tuile-texte); }
 .offre-prix { text-align: right; flex: none; }
 .offre-prix b { font: 800 18px/1.1 var(--police-titre); white-space: nowrap; }
 .offre input:checked + .offre-corps { background: var(--soleil); box-shadow: inset 6px 0 var(--encre); padding-left: 14px; }
@@ -211,6 +214,11 @@ h2:focus-visible, h2:focus { outline: none; }
 .offre input:focus-visible + .offre-corps { outline: 3px solid var(--nuit); outline-offset: -3px; }
 .reponse { width: 100%; border: 0; background: none; text-align: left; }
 .reponse:active { background: var(--soleil); }
+
+.calendrier { display: grid; justify-items: center; gap: 2px; }
+.cal-an { font: 800 46px/1 var(--police-titre); font-variant-numeric: tabular-nums; }
+.cal-saison { font: 700 19px/1.2 var(--police-titre); }
+.cal-gain { min-height: 26px; text-align: center; font: 700 19px/1.3 var(--police-titre); }
 
 .plein:not([hidden]) { position: fixed; inset: 0; z-index: 20; overflow-y: auto; background: var(--creme); }
 
