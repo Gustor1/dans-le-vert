@@ -128,7 +128,7 @@ function simplifications(): { titre: string; texte: string; effet: string }[] {
     { titre: 'Pas de chauffage électrique', texte: `La maison se chauffe surtout autrement. Sans les machines, le chauffe-eau ni la voiture, elle consomme ${kwh(BASE_PAR_JOUR.ete)} par jour en été et ${kwh(BASE_PAR_JOUR.hiver)} en hiver : plus de lumière, de cuisine et un petit appoint. Ces deux chiffres sont des choix du jeu.`, effet: 'une maison chauffée à l’électricité achète bien plus de courant en hiver, quand les panneaux produisent peu.' },
     { titre: 'Des surprises inventées', texte: 'Canicule, hiver gris, panne : ces moments existent. Leur date et leur force sont choisies pour le jeu. Les réglages sont écrits plus bas.', effet: 'dans la vie, tu peux en avoir plus, moins, ou pas du tout.' },
     { titre: 'Tout s’arrête après 20 ans', texte: `Des panneaux peuvent durer environ ${entier(DONNEES.viePanneaux.valeur)} ans. Le jeu ne compte rien après la vingtième année.`, effet: 'le jeu est trop sévère avec les achats tardifs.' },
-    { titre: 'Des chiffres lus de loin', texte: 'Les sites officiels étaient bloqués pendant la préparation du jeu. Les chiffres viennent d’extraits affichés par un moteur de recherche.', effet: 'une erreur ou un oubli reste possible, dans un sens ou dans l’autre.' },
+    { titre: 'Des chiffres encore à vérifier', texte: 'Les prix du courant, le tarif de vente et le prix des panneaux ont été lus sur leur page. Les autres chiffres viennent d’extraits affichés par un moteur de recherche.', effet: 'une erreur ou un oubli reste possible, dans un sens ou dans l’autre.' },
   ];
 }
 
@@ -174,7 +174,7 @@ export function creerPageCalcul(hote: HTMLElement, fermer: () => void): void {
 
     <section aria-labelledby="calcul-chiffres">
       <h2 id="calcul-chiffres">Les chiffres</h2>
-      <p>Aucune page source n’a pu être ouverte pendant la préparation. « Lu dans un extrait de recherche » veut dire que le chiffre reste à vérifier sur la page. « Hypothèse » veut dire que c’est un choix du jeu.</p>
+      <p>Chaque chiffre dit comment il a été lu. « Lu dans un extrait de recherche » veut dire que le chiffre reste à vérifier sur la page. « Hypothèse » veut dire que c’est un choix du jeu.</p>
       <p>L’onduleur rend le courant des panneaux utilisable à la maison.</p>
       ${GROUPES.map((g) => `<h3>${g.titre}</h3><dl class="calcul-chiffres">${g.cles.map(ligneChiffre).join('')}</dl>`).join('')}
       <h3>Les surprises</h3>
