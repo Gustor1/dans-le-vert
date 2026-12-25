@@ -77,7 +77,7 @@ function valider(etat: Etat, choix: Choix): void {
 }
 
 /** Pure : ne modifie pas `etat`. Même graine + mêmes choix = même partie. */
-export function jouer(etat: Etat, choix: Choix): { etat: Etat; bilan: Bilan } {
+export function jouer(etat: Etat, choix: Choix, options: { phrase?: boolean } = {}): { etat: Etat; bilan: Bilan } {
   valider(etat, choix);
   const { tour, graine } = etat;
   const saison = saisonDuTour(tour);
@@ -135,7 +135,7 @@ export function jouer(etat: Etat, choix: Choix): { etat: Etat; bilan: Bilan } {
     compteApres,
     passageAuVert,
   };
-  const bilan: Bilan = { ...sansPhrase, phrase: phraseDuBilan(sansPhrase, etat) };
+  const bilan: Bilan = { ...sansPhrase, phrase: options.phrase === false ? '' : phraseDuBilan(sansPhrase, etat) };
 
   // 4. Le temps passe : usure, prix, voiture, événement suivant, puis prévision.
   const cycles = e.batterieNeuve > 0 ? Math.min(1, jour.stockee / e.batterieNeuve) : 0;
