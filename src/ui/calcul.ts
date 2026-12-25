@@ -41,6 +41,8 @@ const LIGNES: Record<Cle, { nom: string; valeur: (n: number) => string }> = {
   fraisVente: { nom: 'Frais pour pouvoir vendre, par an', valeur: euros },
   haussePrix: { nom: 'Hausse du prix d’achat', valeur: parAn },
   indexationVente: { nom: 'Hausse du prix de vente', valeur: parAn },
+  coutPose3: { nom: 'Une installation de 3 kWc, posée', valeur: (n) => eurosRonds(n) },
+  coutPose6: { nom: 'Une installation de 6 kWc, posée', valeur: (n) => eurosRonds(n) },
   coutKit: { nom: 'Petit kit à poser soi-même, pour 1 kWc', valeur: eurosRonds },
   coutPanneaux: { nom: 'Panneaux posés, pour 1 kWc', valeur: eurosRonds },
   coutBatterie: { nom: 'Batterie posée, pour 1 kWh', valeur: eurosRonds },
@@ -50,6 +52,8 @@ const LIGNES: Record<Cle, { nom: string; valeur: (n: number) => string }> = {
   partEte: { nom: 'Part produite d’avril à octobre', valeur: pourcent },
   usurePanneaux: { nom: 'Usure des panneaux', valeur: parAn },
   viePanneaux: { nom: 'Durée de vie des panneaux', valeur: ans },
+  provisionOnduleur: { nom: 'À mettre de côté pour l’onduleur, pour 1 kWc', valeur: eurosRonds },
+  vieOnduleurMoyenne: { nom: 'Durée de vie moyenne de l’onduleur', valeur: ans },
   vieOnduleur: { nom: 'Durée de vie de l’onduleur', valeur: ans },
   vieBatterie: { nom: 'Durée de vie d’une batterie', valeur: ans },
   usureBatterie: { nom: 'Capacité perdue par une batterie', valeur: parAn },
@@ -63,8 +67,8 @@ const LIGNES: Record<Cle, { nom: string; valeur: (n: number) => string }> = {
 const GROUPES: { titre: string; cles: Cle[]; regles?: Regle[] }[] = [
   { titre: 'Les prix du courant', cles: ['prixPlein', 'prixCreux', 'abonnement', 'prixVente', 'fraisVente', 'haussePrix', 'indexationVente'] },
   { titre: 'Les règles et les habitudes', cles: [], regles: ['annexeCre', 'faqCre', 'heuresCreuses2026', 'courbes', 'bruit'] },
-  { titre: 'Le prix du matériel', cles: ['coutKit', 'coutPanneaux', 'coutBatterie', 'coutPilotage', 'coutOnduleur'], regles: ['batterie'] },
-  { titre: 'Le soleil et l’usure', cles: ['productionAnnuelle', 'partEte', 'usurePanneaux', 'viePanneaux', 'vieOnduleur', 'vieBatterie', 'usureBatterie', 'rendementBatterie'] },
+  { titre: 'Le prix du matériel', cles: ['coutKit', 'coutPose3', 'coutPose6', 'coutPanneaux', 'coutBatterie', 'coutPilotage', 'coutOnduleur', 'provisionOnduleur'], regles: ['batterie'] },
+  { titre: 'Le soleil et l’usure', cles: ['productionAnnuelle', 'partEte', 'usurePanneaux', 'viePanneaux', 'vieOnduleur', 'vieOnduleurMoyenne', 'vieBatterie', 'usureBatterie', 'rendementBatterie'] },
   { titre: 'Ce que la maison consomme', cles: ['consommationAnnuelle', 'ballon', 'puissanceBallon', 'machine', 'voiture'] },
 ];
 /** Affichés pour situer, jamais lus par le calcul. */
@@ -269,6 +273,21 @@ function laisseDeCote(): string {
     </ul>`;
 }
 
+/* ---------- L'atelier ---------- */
+function lAtelier(): string {
+  return `
+    <p>« Tester un investissement » fait le même calcul que le jeu, demi-heure par demi-heure. Mais il ressemble plus à un vrai projet.</p>
+    <ul class="calcul-points">
+      <li><strong>De vraies tailles.</strong> ${eurosRonds(DONNEES.coutPose3.valeur)} pour 3\u00a0kWc posés, ${eurosRonds(DONNEES.coutPose6.valeur)} pour 6. Le jeu, lui, vend les panneaux posés par deux, ce qui est trop généreux : un si petit chantier coûterait plus cher.</li>
+      <li><strong>Pas de surprise.</strong> Ni panne, ni canicule. L’onduleur est changé à ${ans(DONNEES.vieOnduleurMoyenne.valeur)}. La batterie s’arrête à ${ans(DONNEES.vieBatterie.valeur)}.</li>
+      <li><strong>Des jours clairs et des jours gris.</strong> Chaque saison en mélange trois sortes, à parts égales. L’été, ils donnent 1,5\u00a0fois, 1\u00a0fois et 0,5\u00a0fois la moyenne. L’hiver, 1,9, 0,8 et 0,3. C’est un choix, pas une mesure.</li>
+      <li><strong>Une batterie moins parfaite.</strong> Elle ne rattrape que la moitié des petits décalages de quelques minutes. C’est aussi un choix.</li>
+      <li><strong>Un kit ne vend rien.</strong> Posé soi-même, il n’a pas droit au contrat d’achat. Son surplus est donné.</li>
+    </ul>
+    <p><strong>Le jeu est donc un peu optimiste.</strong> Les deux premiers panneaux posés s’y remboursent souvent en 10 à 13\u00a0ans. Avec le calcul de l’atelier, au même prix, ce serait 12 à 17\u00a0ans.</p>
+    <p>Un vrai résultat dépend du toit, de l’ombre et du devis. Il peut s’écarter de plusieurs années.</p>`;
+}
+
 /* ---------- Les sources ---------- */
 const pastille = (l: Donnee['lecture']): string => `<span class="calcul-lecture" data-lecture="${l}">${LECTURES[l]}</span>`;
 function ligneChiffre(cle: Cle): string {
@@ -306,6 +325,7 @@ const SECTIONS: { id: string; titre: string; accroche: string; corps: () => stri
   { id: 'eau', titre: 'L’eau chaude', accroche: 'Ce qui est vrai, ce qui est exagéré', corps: lEauChaude },
   { id: 'moral', titre: 'Le moral et le bruit', accroche: 'Inventé pour le jeu', corps: leMoral },
   { id: 'soleil', titre: 'Le soleil et les années', accroche: 'Météo, batterie, pannes, prix qui montent', corps: leSoleil },
+  { id: 'atelier', titre: 'L’atelier d’investissement', accroche: 'Plus proche d’un vrai devis', corps: lAtelier },
   { id: 'oublis', titre: 'Ce qu’on a laissé de côté', accroche: 'Assurance, aides, chauffage…', corps: laisseDeCote },
   { id: 'sources', titre: 'Toutes les sources', accroche: 'Chaque chiffre, sa page et sa date', corps: lesSources },
 ];

@@ -19,7 +19,12 @@ export function panneauTitre(o: { reprise: string | null }): string {
       ${o.reprise ? `<button type="button" class="plaque plaque-seconde" data-action="jouer">Nouvelle partie</button>` : ''}
       <button type="button" class="plaque" data-action="${o.reprise ? 'reprendre' : 'jouer'}">${o.reprise ? `<span>Reprendre</span><small>${txt(o.reprise)}</small>` : 'Jouer'}</button>
     </div>
-    <button type="button" class="lien" data-action="calcul">Comment c'est calculé</button>`;
+    <div class="actions actions-comprendre">
+      <button type="button" class="plaque plaque-seconde" data-action="installation">Comprendre l'installation</button>
+      <button type="button" class="plaque plaque-seconde" data-action="atelier">Tester un investissement</button>
+    </div>
+    <button type="button" class="lien" data-action="calcul">Comment c'est calculé</button>
+    <figure class="titre-qr"><img src="/qr.svg" alt="" width="132" height="132" /><figcaption>Scanne pour jouer sur ton téléphone<br><b>dans-le-vert.vercel.app</b></figcaption></figure>`;
 }
 
 /** Une carte par famille : on touche, et la partie démarre. */

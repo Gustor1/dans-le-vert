@@ -72,6 +72,8 @@ export interface Journee extends Echanges { flux: FluxPeriode[] }
 const DIRECT = new Float64Array(NB_PAS), SURPLUS = new Float64Array(NB_PAS), MANQUE = new Float64Array(NB_PAS);
 const ENTREE = new Float64Array(NB_PAS), SORTIE = new Float64Array(NB_PAS), STOCK = new Float64Array(NB_PAS);
 const RESERVE = new Float64Array(NB_PAS);
+/** Petits manques de quelques minutes, que la batterie ne rattrape pas (voir `lisse`). */
+const BREF = new Float64Array(NB_PAS);
 
 /** Une journée de batterie en partant de ce stock ; rend le stock de fin. */
 function passer(depart: number, creux: Uint8Array, capacite: number, rendement: number): number {
@@ -83,7 +85,7 @@ function passer(depart: number, creux: Uint8Array, capacite: number, rendement: 
       entree = Math.max(0, Math.min(surplus, (capacite - stock) / rendement));
       stock = Math.min(capacite, stock + entree * rendement);
     }
-    const sortie = Math.min(MANQUE[i]!, Math.max(0, stock - (creux[i] ? RESERVE[i]! : 0)));
+    const sortie = Math.min(MANQUE[i]! - BREF[i]!, Math.max(0, stock - (creux[i] ? RESERVE[i]! : 0)));
     stock -= sortie;
     ENTREE[i] = entree;
     SORTIE[i] = sortie;
@@ -97,13 +99,14 @@ function passer(depart: number, creux: Uint8Array, capacite: number, rendement: 
  * que ce que les heures pleines suivantes n'utiliseront pas avant le prochain surplus de soleil.
  * Journée cyclique : la batterie finit la journée avec ce qu'elle avait en la commençant.
  */
-function calculerJournee(production: Courbe, consommation: Courbe, creux: Uint8Array, capacite: number, mode: ModeBatterie): void {
+function calculerJournee(production: Courbe, consommation: Courbe, creux: Uint8Array, capacite: number, mode: ModeBatterie, lisse = 1): void {
   const rendement = DONNEES.rendementBatterie.valeur;
   for (let i = 0; i < NB_PAS; i++) {
     const direct = SIMULTANEITE * Math.min(production[i]!, consommation[i]!);
     DIRECT[i] = direct;
     SURPLUS[i] = production[i]! - direct;
     MANQUE[i] = consommation[i]! - direct;
+    BREF[i] = (1 - lisse) * (Math.min(production[i]!, consommation[i]!) - direct);
   }
   if (mode !== 'garder' || capacite <= 0) {
     ENTREE.fill(0);
@@ -143,9 +146,10 @@ export function echangesDuJour(production: Courbe, consommation: Courbe, creux: 
   return { vendu, achatPlein, achatCreux };
 }
 
-export function simulerJournee(production: Courbe, consommation: Courbe, creux: Uint8Array, capacite: number, mode: ModeBatterie): Journee {
+/** `lisse` : part des petits décalages de quelques minutes que la batterie rattrape (1 dans le jeu). */
+export function simulerJournee(production: Courbe, consommation: Courbe, creux: Uint8Array, capacite: number, mode: ModeBatterie, lisse = 1): Journee {
   const rendement = DONNEES.rendementBatterie.valeur;
-  calculerJournee(production, consommation, creux, capacite, mode);
+  calculerJournee(production, consommation, creux, capacite, mode, lisse);
   const flux = {} as Record<Periode, FluxPeriode>;
   for (const periode of PERIODES) {
     flux[periode] = { periode, production: 0, consommation: 0, panneauxVersMaison: 0, panneauxVersBatterie: 0, panneauxVersReseau: 0,

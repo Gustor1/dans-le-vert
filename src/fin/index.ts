@@ -13,6 +13,8 @@ export interface OptionsFin {
   scenarios: { nom: string; final: number }[];
   rejouer(): void;
   /** Si la promesse rend 'copie', l'écran le dit au joueur. */
+  /** l'atelier : essayer une vraie installation */
+  atelier(): void;
   partager(): void | Promise<'partage' | 'copie' | 'annule'>;
 }
 
@@ -232,7 +234,11 @@ export function creerEcranFin(hote: HTMLElement, o: OptionsFin): void {
     autres.append(p);
   }
   const essayer = el('button', 'fin-bouton', 'Essayer une autre famille');
-  autres.append(essayer);
+  autres.append(essayer, el('h2', 'fin-pour-de-vrai', 'Et pour de vrai ?'), el('p', '', 'Compose une vraie installation, avec les prix d\'aujourd\'hui, et vois en combien d\'années elle se rembourse.'));
+  const tester = el('button', 'fin-bouton', 'Tester un investissement');
+  tester.type = 'button';
+  tester.addEventListener('click', () => o.atelier());
+  autres.append(tester);
   racine.append(autres, el('p', 'fin-note', 'Un jeu simplifié, pas un conseil financier.'));
 
   const actions = el('div', 'fin-actions');

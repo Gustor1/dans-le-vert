@@ -222,6 +222,25 @@ h2:focus-visible, h2:focus { outline: none; }
 
 .plein:not([hidden]) { position: fixed; inset: 0; z-index: 20; overflow-y: auto; background: var(--creme); }
 
+.actions-comprendre .plaque { flex: 1 1 0; min-height: 52px; padding-inline: 18px; font-size: 16px; text-wrap: balance; }
+.titre-qr { display: none; margin: 0; }
+
+/* ---------- Grand écran : la maison à gauche, la planche à droite ---------- */
+@media (min-width: 900px) and (min-height: 521px) {
+  .jeu { max-width: 1320px; --cote: 45%; }
+  .jeu > .scene, .jeu:not([data-phase='titre']) > .scene { position: absolute; inset: 0 var(--cote) 0 0; height: auto; }
+  .planche, .jeu[data-phase='titre'] .planche { width: var(--cote); height: 100%; min-height: 100%; margin: 0 0 0 auto; border-top: 0; border-left: 3px solid var(--encre); padding: 44px 28px 24px; }
+  .planche-corps { flex: 0 1 480px; max-height: 100%; margin: auto; overflow-y: auto; scrollbar-width: none; gap: 16px; }
+  .planche-corps > .actions, .jeu[data-phase='titre'] .planche-corps > .actions { margin-top: 8px; }
+  .fete .compteur-place { transform: translateY(60px) scale(1.15); transform-origin: 0 0; }
+  .compteur-place { left: 24px; right: auto; --compteur-largeur: 320px; top: 20px; }
+  .jeu .famille { left: auto; right: calc(100% + 24px); bottom: 14px; width: min(520px, 48vw); }
+  .son { right: calc(var(--cote) + 10px); }
+  .affiche-titre { left: 32px; top: 32px; font-size: 120px; }
+  .titre-qr { display: grid; grid-template-columns: 132px 1fr; align-items: center; gap: 16px; margin-top: 22px; font-size: 17px; }
+  .titre-qr img { display: block; }
+}
+
 /* ---------- Petits écrans (iPhone SE) ---------- */
 @media (max-height: 740px) {
   :root { --ecart: 7px; }

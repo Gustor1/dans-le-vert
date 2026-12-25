@@ -168,3 +168,5 @@
 .fin-rejouer { flex: 1; background: var(--fin-soleil); box-shadow: 0 4px 0 var(--fin-encre); }
 .fin-bouton:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--fin-encre); }
 @media (prefers-reduced-motion: reduce) { .fin *, .fin *::before { animation: none !important; } }
+
+.fin .fin-pour-de-vrai { margin-top: 28px; }

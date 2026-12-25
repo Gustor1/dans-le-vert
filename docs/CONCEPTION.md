@@ -53,6 +53,13 @@ Le bruit gêne deux fois moins dans l'avant-dernière heure de la nuit, quatre f
 Fin : comparaison avec d'autres façons de jouer, même famille et même météo (`src/strategies/scenarios.ts`), puis trois idées à retenir.
 Cible : 390 × 844, tenu d'une main, boutons en bas, zones ≥ 44 px, safe-area, prefers-reduced-motion.
 
+## Hors partie : comprendre et essayer
+
+- `?ecran=installation` : la maison en coupe, sept pièces à toucher, trois moments, puis les étapes d'un vrai projet.
+- `?ecran=atelier` : on compose une installation (vraies tailles, vrais prix, 30 ans, sans surprise). Calcul : `src/moteur/atelier.ts` ; phrases : `src/ui/constats.ts`.
+- L'atelier est plus sévère que le jeu : jours clairs et gris mélangés, batterie moins parfaite, vraies tailles de chantier. L'écart est dit dans la notice.
+- À partir de 900 px de large : la maison à gauche, la planche à droite, et un QR code sur l'accueil (`public/qr.svg`).
+
 ## « Comment c'est calculé » (`src/ui/calcul.ts`)
 - Répond d'abord aux trois questions du joueur : les prix sont-ils vrais, et l'abonnement, et à 6 h ? Le reste est dans des sections repliées.
 - Prix et énergies viennent de `DONNEES`, horaires de `FOYERS`. Les règles des heures creuses et du bruit sont écrites dans la page, avec leur source (`REGLES`).

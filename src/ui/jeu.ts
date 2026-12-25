@@ -378,6 +378,7 @@ export function lancerJeu(racine: HTMLElement): void {
       etat: finale, bonne, decisions, scenarios,
       rejouer: () => { oublierPartie(); fermerPlein(); choisirFoyer(); },
       partager: () => partagerResultat(finale),
+      atelier: () => void atelier(finale.foyer),
     });
   }
 
@@ -401,6 +402,30 @@ export function lancerJeu(racine: HTMLElement): void {
     ouvrirPlein((hote) => creerPageCalcul(hote, fermerPlein));
   }
 
+  /** Une page par-dessus tout le reste, même l'écran de fin, qu'on retrouve en la fermant. */
+  function couche(creer: (hote: HTMLElement, fermer: () => void) => void): void {
+    const avant = document.activeElement as HTMLElement | null;
+    const inerte = cadre.inert;
+    const hote = document.createElement('div');
+    hote.className = 'plein';
+    racine.append(hote);
+    cadre.inert = plein.inert = true;
+    creer(hote, () => {
+      hote.remove();
+      plein.inert = false;
+      cadre.inert = inerte;
+      avant?.focus({ preventScroll: true });
+    });
+  }
+  async function atelier(foyer: FoyerId = 'martin'): Promise<void> {
+    const { creerAtelier } = await import('./atelier');
+    couche((hote, fermer) => creerAtelier(hote, fermer, () => void installation(foyer), foyer));
+  }
+  async function installation(foyer: FoyerId = 'martin'): Promise<void> {
+    const { creerInstallation } = await import('./installation');
+    couche((hote, fermer) => creerInstallation(hote, fermer, () => void atelier(foyer)));
+  }
+
   // --- commandes ---
   const actions: Record<string, (b: HTMLElement) => void> = {
     jouer: choisirFoyer,
@@ -412,6 +437,8 @@ export function lancerJeu(racine: HTMLElement): void {
       if (etat.tour >= NB_TOURS) void terminer(); else if (ARRETS.includes(etat.tour)) matin(); else continuer();
     },
     calcul: () => void calcul(),
+    atelier: () => void atelier(),
+    installation: () => void installation(),
     lancer: () => void journee(),
     passer: () => passer?.(),
     investir,
@@ -447,6 +474,9 @@ export function lancerJeu(racine: HTMLElement): void {
   afficher('titre', panneauTitre({
     reprise: garde && (garde.etat.tour >= NB_TOURS ? 'voir la fin' : `${nomSaison(saisonDuTour(garde.etat.tour)).toLowerCase()}, année ${Math.floor(garde.etat.tour / 2) + 1}`),
   }), false);
+  // liens directs, pratiques pour présenter : ?ecran=atelier ou ?ecran=installation
+  const ecran = new URLSearchParams(location.search).get('ecran');
+  if (ecran === 'atelier' || ecran === 'installation') actions[ecran]!(cadre);
 }
 
 function nouvelleGraine(): number {

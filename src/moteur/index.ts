@@ -13,3 +13,4 @@ export { appareilDuFoyer, productionDuJour } from './energie';
 export { SOLEIL } from './soleil';
 export { direHeure, dansPlages, recouvrement } from './horloge';
 export { LIMITE_DETTE, PUISSANCE_MAX, BATTERIE_MAX, JOURS, ARRETS, TOUR_INVESTIR } from './hypotheses';
+export { ANS_ATELIER, BATTERIES, HAUSSES, TOITS, prixMoyen, simulerProjet, type Projet, type ResultatAtelier, type Toit } from './atelier';
