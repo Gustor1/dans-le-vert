@@ -1,0 +1,37 @@
+/* La famille est assise sur le faîte de la planche, devant la maison. Elle ne prend aucune place aux boutons. */
+.famille {
+  position: absolute; z-index: -1; left: 6px; right: 10px; bottom: calc(100% - 4px);
+  display: flex; align-items: flex-end; gap: 6px; pointer-events: none;
+}
+.jeu:is([data-phase='titre'], [data-phase='achats'], [data-phase='evenement']) .famille { display: none; }
+.fam-gens { display: flex; flex: none; }
+.fam-tete { width: 58px; height: 77px; transform-origin: 50% 100%; transition: transform .25s cubic-bezier(.3, 1.6, .5, 1); }
+.fam-tete + .fam-tete { margin-left: -8px; }
+.fam-tete[data-qui='lili'] { width: 50px; height: 66px; align-self: flex-end; }
+.fam-tete svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.fam-parle { transform: translateY(-6px) scale(1.08); position: relative; z-index: 1; }
+.fam-change { animation: fam-sursaut .34s cubic-bezier(.3, 1.6, .5, 1); }
+@keyframes fam-sursaut { 40% { transform: translateY(-9px) scale(1.06, .97); } }
+
+.fam-bulle {
+  position: relative; flex: 1; min-width: 0; margin-bottom: 14px; padding: 6px 10px 7px;
+  background: var(--creme); border: 2.500px solid var(--encre); border-radius: 12px;
+}
+.fam-bulle::before {
+  content: ''; position: absolute; left: -9px; bottom: 12px; width: 13px; height: 13px; background: inherit;
+  border: solid var(--encre); border-width: 0 0 2.500px 2.500px; transform: rotate(45deg);
+}
+.fam-moral { display: flex; align-items: center; gap: 7px; font: 800 14px/1 var(--police-titre); white-space: nowrap; }
+.fam-moral :is(b, span:first-child) { padding-top: 2px; }
+.fam-jauge { flex: 1; min-width: 30px; height: 11px; overflow: hidden; background: #fff; border: 2px solid var(--encre); border-radius: 6px; }
+.fam-jauge i { display: block; height: 100%; background: var(--sapin); transform-origin: 0 50%; transition: transform .35s cubic-bezier(.3, 1.3, .5, 1), background .2s; }
+.famille[data-humeur='bien'] .fam-jauge i { background: var(--soleil); }
+.famille:is([data-humeur='fatigue'], [data-humeur='bout']) .fam-jauge i { background: var(--tuile); }
+.fam-dit { margin-top: 4px; font-size: 15px; line-height: 1.18; text-wrap: balance; }
+.jeu[data-phase='journee'] .fam-bulle { visibility: hidden; }
+@media (max-height: 740px) {
+  .fam-tete { width: 47px; height: 63px; }
+  .fam-tete[data-qui='lili'] { width: 41px; height: 55px; }
+  .fam-bulle { margin-bottom: 9px; padding: 4px 8px 5px; }
+  .fam-dit { font-size: 14px; margin-top: 2px; }
+}

@@ -1,5 +1,7 @@
 import './fin.css';
 import type { Etat } from '../moteur/types';
+import { humeur } from '../moteur';
+import { MOTS } from '../ui/famille';
 import { creerCourbe } from './courbe';
 import { entier, eurosSignes, NOMS_ACHATS, resumeCourbe, resumer, verdict, type Resume } from './textes';
 
@@ -114,7 +116,9 @@ export function creerEcranFin(hote: HTMLElement, o: OptionsFin): void {
   tete.append(h1, compteur(r.final));
 
   const mot = el('section', 'fin-mot');
-  mot.append(el('p', 'fin-verdict', verdict(r, o.etat.graine)), passage(r));
+  const moral = el('p', 'fin-passage-texte', 'Ta famille finit : ');
+  moral.append(el('b', '', MOTS[humeur(o.etat.moral)]));
+  mot.append(el('p', 'fin-verdict', verdict(r, o.etat.graine)), passage(r), moral);
 
   const courbe = el('section', 'fin-courbe');
   courbe.setAttribute('aria-labelledby', 'fin-h-courbe');

@@ -1,5 +1,5 @@
 // Outils communs : dérouler une partie avec une politique, assainir un choix.
-import { choixParDefaut, jouer, nouvellePartie, offres, NB_TOURS } from '../moteur/index';
+import { accepter, choixParDefaut, jouer, nouvellePartie, offres, NB_TOURS } from '../moteur/index';
 import type { Achat, Appareil, Bilan, Choix, Creneau, Etat, ModeBatterie } from '../moteur/index';
 
 export type Politique = (etat: Etat) => Choix;
@@ -7,7 +7,7 @@ export interface Partie { etat: Etat; comptes: number[]; choix: Choix[]; histori
 
 export const APPAREILS: Appareil[] = ['machine', 'ballon', 'voiture'];
 export const CRENEAUX: Creneau[] = ['matin', 'midi', 'soir'];
-export const MODES: ModeBatterie[] = ['garder', 'utiliser', 'vendre'];
+export const MODES: ModeBatterie[] = ['garder', 'vendre'];
 
 /** Générateur pseudo-aléatoire (mulberry32), indépendant de celui du moteur. */
 export function hasard(graine: number): () => number {
@@ -42,7 +42,7 @@ export function assainir(etat: Etat, choix: Choix): Choix {
   const evenement = !etat.evenement ? null
     : etat.evenement.options.some((o) => o.id === choix.evenement) ? choix.evenement
       : optionParDefaut(etat);
-  return { ...choix, achat, evenement };
+  return { ...choix, appareils: accepter(etat, choix.appareils), achat, evenement };
 }
 
 export function derouler(depart: Etat, politique: Politique): Partie {

@@ -5,6 +5,7 @@ import { COUT_ACHAT, installer, raisonRefus } from './achats';
 import { aleaDuTour, facteurMeteo, meteoDuTour } from './alea';
 import { APPAREILS_REFERENCE, compterEuros, factureReference, type Prix } from './economie';
 import { consommationDuJour, multiplier, productionDuJour, repartirProduction, simulerJournee, totaliser } from './energie';
+import { CONFORT_EVENEMENT, CONFORT_VERT, MORAL_DEPART, accepter, confortAppareils, facteurFamille, moralSuivant, penible, refuse } from './famille';
 import { ANNEE_VOITURE, DEPART, JOURS_PAR_TOUR, KWC_PAR_PANNEAU, SURUSURE_USAGE } from './hypotheses';
 import { phraseDuBilan } from './phrases';
 import type { Achat, Appareil, Bilan, Choix, Creneau, Etat, Evenement, ModeBatterie, Saison } from './types';
@@ -14,7 +15,7 @@ export function saisonDuTour(tour: number): Saison { return tour % 2 === 0 ? 'et
 export function anneeDuTour(tour: number): number { return Math.floor(tour / 2) + 1; }
 
 const CRENEAUX: readonly Creneau[] = ['soir', 'midi', 'matin'];
-const MODES: readonly ModeBatterie[] = ['garder', 'utiliser', 'vendre'];
+const MODES: readonly ModeBatterie[] = ['garder', 'vendre'];
 const ACHATS: readonly Achat[] = ['panneau', 'batterie', 'pilotage'];
 const APPAREILS: readonly Appareil[] = ['machine', 'ballon', 'voiture'];
 
@@ -34,6 +35,7 @@ export function nouvellePartie(graine: number): Etat {
     batterieNeuve: DEPART.batterie,
     pilotage: false,
     voiture: ANNEE_VOITURE <= 1,
+    moral: MORAL_DEPART,
     prixPlein: DONNEES.prixPlein.valeur,
     prixCreux: DONNEES.prixCreux.valeur,
     prixVente: DONNEES.prixVente.valeur,
@@ -51,7 +53,8 @@ export function choixParDefaut(etat: Etat): Choix {
   const dernier = etat.historique.at(-1)?.choix;
   const options = etat.evenement?.options ?? [];
   return {
-    appareils: { ...(dernier?.appareils ?? APPAREILS_REFERENCE) },
+    // Au départ, la machine tourne à midi : la nuit, elle réveille la famille.
+    appareils: accepter(etat, dernier?.appareils ?? { ...APPAREILS_REFERENCE, machine: 'midi' }),
     batterie: dernier?.batterie ?? 'garder',
     achat: null,
     evenement: ((etat.evenement?.type === 'panne' ? undefined : options.find((o) => o.cout === 0)) ?? options[0])?.id ?? null,
@@ -62,8 +65,9 @@ function valider(etat: Etat, choix: Choix): void {
   if (etat.tour >= NB_TOURS) throw new Error('La partie est finie : il n\'y a plus de tour à jouer.');
   for (const a of APPAREILS) {
     if (!CRENEAUX.includes(choix.appareils?.[a])) throw new Error(`Créneau inconnu pour « ${a} » : choisis matin, midi ou soir.`);
+    if (!etat.pilotage && (a !== 'voiture' || etat.voiture) && refuse(etat.moral, a, saisonDuTour(etat.tour), choix.appareils[a])) throw new Error(`La famille refuse cette heure pour « ${a} ».`);
   }
-  if (!MODES.includes(choix.batterie)) throw new Error('Réglage de batterie inconnu : choisis garder, utiliser ou vendre.');
+  if (!MODES.includes(choix.batterie)) throw new Error('Réglage de batterie inconnu : choisis garder ou vendre.');
   if (choix.achat !== null) {
     if (!ACHATS.includes(choix.achat)) throw new Error('Achat inconnu : choisis panneau, batterie ou pilotage.');
     const raison = raisonRefus(etat, choix.achat);
@@ -100,15 +104,18 @@ export function jouer(etat: Etat, choix: Choix, options: { phrase?: boolean } = 
   const production = repartirProduction(saison, productionDuJour(saison, e.puissance, facteur));
   const prix: Prix = { plein: e.prixPlein, creux: e.prixCreux, vente: e.prixVente };
   const reference = factureReference(saison, e.voiture, prix);
+  const facteurSoir = (effet?.facteurConsoSoir ?? 1) * facteurFamille(etat.moral);
   const essayer = (appareils: Choix['appareils']) => {
-    const consommation = consommationDuJour(saison, appareils, e.voiture, effet?.facteurConsoSoir ?? 1);
+    const consommation = consommationDuJour(saison, appareils, e.voiture, facteurSoir);
     const flux = simulerJournee(production, consommation, e.batterie, choix.batterie);
-    return { flux, euros: compterEuros(flux, reference, prix) };
+    return { appareils, flux, euros: compterEuros(flux, reference, prix) };
   };
-  let journee = essayer({ machine: choix.appareils.machine, ballon: choix.appareils.ballon, voiture: choix.appareils.voiture });
+  let journee = essayer(choix.appareils);
   if (e.pilotage) {
-    // Le pilotage connaît la météo réelle : il garde le meilleur placement.
+    // Le pilotage connaît la météo réelle : il garde le meilleur placement, sans jamais gâcher la vie de la famille.
+    journee = essayer({ machine: 'midi', ballon: 'soir', voiture: 'soir' });
     for (const machine of CRENEAUX) for (const ballon of CRENEAUX) for (const voiture of e.voiture ? CRENEAUX : CRENEAUX.slice(0, 1)) {
+      if (penible('machine', saison, machine) || penible('ballon', saison, ballon) || penible('voiture', saison, voiture)) continue;
       const essai = essayer({ machine, ballon, voiture });
       if (essai.euros.gain > journee.euros.gain + 1e-9) journee = essai;
     }
@@ -118,6 +125,9 @@ export function jouer(etat: Etat, choix: Choix, options: { phrase?: boolean } = 
   // 3. Le compte.
   const compteApres = etat.compte - depense + journee.euros.gain;
   const passageAuVert = etat.anneeVert === null && compteApres >= 0;
+  const effetMoral = confortAppareils(journee.appareils, saison, e.voiture)
+    + (CONFORT_EVENEMENT[choix.evenement ?? ''] ?? 0) + (passageAuVert ? CONFORT_VERT : 0);
+  const moralApres = moralSuivant(etat.moral, effetMoral);
   const sansPhrase: Omit<Bilan, 'phrase'> = {
     tour,
     annee: anneeDuTour(tour),
@@ -134,6 +144,8 @@ export function jouer(etat: Etat, choix: Choix, options: { phrase?: boolean } = 
     compteAvant: etat.compte,
     compteApres,
     passageAuVert,
+    moralAvant: etat.moral,
+    moralApres,
   };
   const bilan: Bilan = { ...sansPhrase, phrase: options.phrase === false ? '' : phraseDuBilan(sansPhrase, etat) };
 
@@ -143,6 +155,7 @@ export function jouer(etat: Etat, choix: Choix, options: { phrase?: boolean } = 
   e.batterie = Math.max(0, e.batterie - e.batterieNeuve * usure);
   e.interne.santePanneaux = (e.interne.santePanneaux ?? 1) * Math.sqrt(1 - DONNEES.usurePanneaux.valeur);
   e.compte = compteApres;
+  e.moral = moralApres;
   if (passageAuVert) e.anneeVert = bilan.annee;
   e.historique = [...etat.historique, bilan];
   e.tour = tour + 1;

@@ -12,8 +12,6 @@ const pile = (x: number, y: number, plein: number): string =>
   `<path d="M${x + 5} ${y}h8v-4h-8z" fill="${CR}"/><rect x="${x}" y="${y}" width="18" height="28" rx="3" fill="${CR}"/><path d="M${x + 3.6} ${y + 24.4 - plein}h10.8v${plein}H${x + 3.6}z" fill="${SA}" stroke="none"/>`;
 const pylone = (x: number): string =>
   `<path d="M${x} 42 ${x + 7} 8l7 34M${x + 1.5} 34h11M${x + 3.4} 25h7.2M${x - 3} 16h20M${x - 3} 16v4M${x + 17} 16v4M${x + 1.5} 34l9.1-9M${x + 12.5} 34l-9.1-9" stroke="${NU}"/>`;
-const maison = (x: number, y: number): string =>
-  `<path d="M${x + 3} ${y + 11}h18v15H${x + 3}z" fill="${CR}"/><path d="M${x} ${y + 12} ${x + 12} ${y}l12 12z" fill="${TU}"/><path d="M${x + 9} ${y + 26}v-8h6v8" fill="${SO}"/>`;
 
 export const pictos = {
   machine: svg(`<rect x="8" y="5" width="32" height="38" rx="3" fill="${CR}"/><path d="M8 14h32"/><circle cx="24" cy="28" r="9.5" fill="${CI}"/><path d="M15.5 30q4.500-4 8.500 0t8.500 0" stroke="${NU}"/><path d="M13 9.600h7M34 9.600h.1"/>`),
@@ -26,7 +24,6 @@ export const pictos = {
   nuages: svg(`<path d="${rayons(31, 17, 12, 16)}"/><circle cx="31" cy="17" r="8.500" fill="${SO}"/><path d="M12 39a8 8 0 0 1 0-16 10 10 0 0 1 19-1 8.500 8.500 0 0 1 4 17z" fill="${CR}"/>`),
   gris: svg(`<path d="M18 27a7 7 0 0 1 1-14 9 9 0 0 1 17 0 7 7 0 0 1 1 14z" fill="${CI}"/><path d="M12 40a8 8 0 0 1 0-16 10 10 0 0 1 19-1 8.500 8.500 0 0 1 4 17z" fill="${CR}"/>`),
   garder: svg(`${pile(7, 14, 20)}<path d="M37 10a10 10 0 1 0 6.500 15A9 9 0 0 1 37 10z" fill="${SO}"/>`),
-  utiliser: svg(`${pile(3, 14, 12)}<path d="M24 28h2"/>${maison(23, 14)}`),
   vendre: svg(`${pylone(29)}<path d="M4 27h15M13 20l7 7-7 7" stroke="${TU}" stroke-width="4"/>`),
   utilisee: svg(`<path d="${rayons(36, 11, 8, 11)}"/><circle cx="36" cy="11" r="5.500" fill="${SO}"/><path d="M8 24h24v19H8z" fill="${CR}"/><path d="M4 25 20 9l16 16z" fill="${TU}"/><path d="M16 43V32h8v11" fill="${SO}"/>`),
   stockee: svg(`<path d="M19 9h10V5H19z" fill="${CR}"/><rect x="12" y="9" width="24" height="34" rx="4" fill="${CR}"/><path d="M16 24h16v15H16z" fill="${SA}" stroke="none"/><path d="M26 15l-7 11h10l-7 11" stroke="${E}"/>`),

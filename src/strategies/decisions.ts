@@ -9,13 +9,12 @@ interface Candidate extends DecisionCle { sujet: string }
 
 const euros = (n: number): string => `${String(Math.abs(Math.round(n))).replace(/\B(?=(\d{3})+$)/g, '\u00a0')}\u00a0€`;
 const SAISON: Record<Saison, string> = { ete: "l'été", hiver: "l'hiver" };
-const QUAND: Record<Creneau, string> = { matin: 'le matin', midi: 'à midi', soir: 'tard le soir' };
+const QUAND: Record<Creneau, string> = { matin: 'le matin', midi: 'à midi', soir: 'la nuit' };
 const APPAREIL: Record<Appareil, string> = { machine: 'ta machine', ballon: 'ton chauffe-eau', voiture: 'ta voiture' };
 const VERBE: Record<Appareil, string> = { machine: 'Lancer', ballon: 'Lancer', voiture: 'Recharger' };
 const MODE: Record<ModeBatterie, string> = {
-  garder: 'garder la batterie pour les heures chères',
-  utiliser: "utiliser la batterie tout de suite",
-  vendre: 'vendre le surplus sans charger la batterie',
+  garder: 'stocker le soleil en trop',
+  vendre: 'vendre le soleil en trop',
 };
 const NOM: Record<Achat, { titre: string; ton: string; plus: string }> = {
   panneau: { titre: 'Tes panneaux', ton: 'Ces 2 panneaux', plus: 'Avec 2 panneaux de plus' },

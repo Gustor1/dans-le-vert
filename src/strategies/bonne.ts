@@ -1,7 +1,7 @@
 // La « bonne stratégie » de l'écran de fin. Elle ne triche pas : elle ne voit que la prévision du tour,
 // et prépare ses achats sur d'autres années possibles, jamais sur la météo de la partie en cours.
-import { jouer, nouvellePartie, saisonDuTour, NB_TOURS } from '../moteur/index';
-import type { Achat, Choix, Etat, Meteo, TypeEvenement } from '../moteur/index';
+import { humeur, jouer, nouvellePartie, refuse, saisonDuTour, NB_TOURS } from '../moteur/index';
+import type { Achat, Bilan, Choix, Etat, Meteo, TypeEvenement } from '../moteur/index';
 import { meteoDuTour, probabilites as probabilitesDuTour } from '../moteur/alea';
 import { APPAREILS, CRENEAUX, MODES, assainir, derouler, optionParDefaut, peutAcheter } from './partie';
 import type { Politique } from './partie';
@@ -11,6 +11,8 @@ const SANS_PHRASE = { phrase: false };
 const METEOS: readonly Meteo[] = ['soleil', 'nuages', 'gris'];
 /** Mondes imaginaires servant à comparer des plans. Loin des graines tirées pour les joueurs. */
 const MONDES = [900001, 900002, 900003, 900004];
+
+const interet = (b: Bilan): number => b.gain + VALEUR_MORAL * Math.min(b.moralApres, MORAL_UTILE);
 
 const graines = new Map<string, number>();
 /** Une graine imaginaire dont la météo réelle, à ce tour, est celle voulue. */
@@ -35,12 +37,16 @@ export function probabilitesMeteo(etat: Etat): Record<Meteo, number> {
   return r;
 }
 
-/** Gain attendu du tour, en ne connaissant que la prévision. */
+/** Ce que vaut un point de moral, en euros : une famille fatiguée consomme plus aux tours suivants. Réglé en simulant. */
+const VALEUR_MORAL = 1.5;
+const MORAL_UTILE = 85;
+
+/** Intérêt attendu du tour, en ne connaissant que la prévision : le gain, plus ce que le moral vaudra ensuite. */
 export function gainAttendu(etat: Etat, choix: Choix): number {
   const p = probabilitesMeteo(etat);
   const evenement = etat.evenement?.type ?? null;
   return METEOS.reduce((s, m) => (p[m] <= 0 ? s
-    : s + p[m] * jouer({ ...etat, graine: graineAvecMeteo(etat.tour, m, evenement) }, choix, SANS_PHRASE).bilan.gain), 0);
+    : s + p[m] * interet(jouer({ ...etat, graine: graineAvecMeteo(etat.tour, m, evenement) }, choix, SANS_PHRASE).bilan)), 0);
 }
 
 /** Meilleur réglage attendu, trouvé en changeant un choix à la fois. `rapide` : midi ou soir seulement, batterie gardée. */
@@ -60,7 +66,7 @@ export function meilleurReglage(etat: Etat, rapide = false): Choix {
     for (const a of APPAREILS) {
       if (a === 'voiture' && !etat.voiture) continue;
       if (etat.pilotage) continue;
-      for (const x of rapide ? (['midi', 'soir'] as const) : CRENEAUX) if (x !== choix.appareils[a]) essayer({ ...choix, appareils: { ...choix.appareils, [a]: x } });
+      for (const x of rapide ? (['midi', 'soir'] as const) : CRENEAUX) if (x !== choix.appareils[a] && !refuse(etat.moral, a, saisonDuTour(etat.tour), x)) essayer({ ...choix, appareils: { ...choix.appareils, [a]: x } });
     }
     if (!rapide) for (const m of MODES) if (m !== choix.batterie) essayer({ ...choix, batterie: m });
     if (mieux === avant) break;
@@ -93,7 +99,7 @@ function prochainAchat(etat: Etat, plan: Plan): Achat | null {
 
 function politiqueRapide(plan: Plan, memo: Map<string, Choix>): Politique {
   return (e) => {
-    const cle = [saisonDuTour(e.tour), e.prevision.meteo, e.evenement?.type, e.puissance, e.batterieNeuve, e.voiture, e.pilotage].join();
+    const cle = [saisonDuTour(e.tour), e.prevision.meteo, e.evenement?.type, e.puissance, e.batterieNeuve, e.voiture, e.pilotage, humeur(e.moral), Math.round(e.moral / 15)].join();
     let c = memo.get(cle);
     if (!c) { c = meilleurReglage(e, true); memo.set(cle, c); }
     return { ...c, evenement: optionParDefaut(e), achat: prochainAchat(e, plan) };

@@ -45,3 +45,12 @@ Cible : 390 × 844, tenu d'une main, boutons en bas, zones ≥ 44 px, safe-area,
 `EffetEvenement = { facteurProduction: number; facteurConsoSoir: number; hausseprix: number; facteurBatterie: number; batterieRemplacee: boolean; cout: number }` (valeurs neutres : 1, 1, 0, 1, false, 0), défini dans src/evenements/types.ts par l'agent evenements.
 Pas de commit, pas de npm install, pas de push : la session principale s'en charge.
 Une définition manquante chez un voisin : code contre le contrat, avec une donnée factice locale dans tes tests ou une page de démo hors du dépôt.
+
+## La famille (ajout après le premier test)
+
+Lili, Paul et Nora vivent dans la maison. Chacun est lié à un appareil : la machine réveille Lili, le chauffe-eau fait la douche de Paul, Nora part travailler en voiture. Leur moral (0 à 100, `src/moteur/famille.ts`) change en direct avec les choix du matin.
+
+- En forme : 5 % de courant en moins le soir. Fatiguée : 15 % en plus. À bout : 35 % en plus, et la famille refuse les heures pénibles.
+- Un chauffe-eau lancé la nuit donne une douche chaude au réveil : c'est vrai en vrai, ne pas l'inverser.
+- Le créneau `soir` du code s'affiche « Nuit ». La batterie n'a que deux réglages : stocker ou vendre.
+- Un appareil nouveau à la fois : machine, puis chauffe-eau, puis batterie.

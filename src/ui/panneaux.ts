@@ -1,19 +1,19 @@
 // Les panneaux du bas : du HTML seulement. La logique est dans jeu.ts.
 import type { Achat, Appareil, Bilan, Choix, Creneau, Etat, Evenement, ModeBatterie, OffreAchat, TotauxEnergie } from '../moteur/types';
-import { anneeDuTour, saisonDuTour } from '../moteur';
+import { anneeDuTour, humeur, saisonDuTour } from '../moteur';
 import { FORMES_FLUX } from '../scene';
+import { MOTS } from './famille';
 import { euros, eurosSignes, gainAffiche, kwh, meteoReelle, nomSaison, phraseMeteo, txt } from './format';
 import { pictos, type NomPicto } from './pictos';
 
 const CRENEAUX: { id: Creneau; nom: string; detail: string }[] = [
-  { id: 'matin', nom: 'Matin', detail: 'au réveil' },
-  { id: 'midi', nom: 'Midi', detail: 'soleil au plus haut' },
-  { id: 'soir', nom: 'Soir', detail: 'tard, courant moins cher' },
+  { id: 'matin', nom: 'Matin', detail: 'peu de soleil, prix fort' },
+  { id: 'midi', nom: 'Midi', detail: 'le plein de soleil' },
+  { id: 'soir', nom: 'Nuit', detail: 'courant moins cher' },
 ];
 const NOMS_APPAREILS: Record<Appareil, string> = { machine: 'Machine', ballon: 'Chauffe-eau', voiture: 'Voiture' };
 const BATTERIE: { id: ModeBatterie; nom: string }[] = [
-  { id: 'garder', nom: 'Garder pour ce soir' },
-  { id: 'utiliser', nom: 'Utiliser tout de suite' },
+  { id: 'garder', nom: 'Stocker pour ce soir' },
   { id: 'vendre', nom: 'Vendre le surplus' },
 ];
 const NOMS_ACHATS: Record<Achat, string> = { panneau: 'Panneaux', batterie: 'Batterie', pilotage: 'Pilotage' };
@@ -28,16 +28,16 @@ export function panneauTitre(o: { reprise: boolean }): string {
     <button type="button" class="lien" data-action="calcul">Comment c'est calculé</button>`;
 }
 
-export interface ReglagesMatin { appareils: Appareil[]; batterie: boolean; investir: boolean; bulle: string | null; automatique: boolean }
+export interface ReglagesMatin { appareils: Appareil[]; batterie: boolean; investir: boolean; bulle: string | null; automatique: boolean; refuse(a: Appareil, c: Creneau): boolean }
 
-function rangee(a: Appareil, choisi: Creneau): string {
+function rangee(a: Appareil, choisi: Creneau, refuse: ReglagesMatin['refuse']): string {
   return `
     <div class="frise-rang" role="radiogroup" aria-label="${NOMS_APPAREILS[a]}">
       <span class="frise-nom" aria-hidden="true">${NOMS_APPAREILS[a]}</span>
       ${CRENEAUX.map((c) => `
         <label class="case ciel-${c.id}">
-          <input type="radio" name="app-${a}" value="${c.id}" ${c.id === choisi ? 'checked' : ''} aria-label="${c.nom}, ${c.detail}" />
-          <span class="jeton">${pictos[a]}</span>
+          <input type="radio" name="app-${a}" value="${c.id}" ${c.id === choisi ? 'checked' : ''} ${refuse(a, c.id) ? 'disabled' : ''} aria-label="${c.nom}, ${refuse(a, c.id) ? 'refusé par la famille' : c.detail}" />
+          <span class="jeton">${refuse(a, c.id) ? '<b>non&nbsp;!</b>' : pictos[a]}</span>
         </label>`).join('')}
     </div>`;
 }
@@ -59,7 +59,7 @@ export function panneauMatin(etat: Etat, choix: Choix, r: ReglagesMatin, offre: 
         <span></span>
         ${CRENEAUX.map((c) => `<div class="ciel ciel-${c.id}">${pictos[c.id]}<b>${c.nom}</b><small>${c.detail}</small></div>`).join('')}
       </div>
-      ${r.appareils.map((a) => rangee(a, choix.appareils[a])).join('')}
+      ${r.appareils.map((a) => rangee(a, choix.appareils[a], r.refuse)).join('')}
     </div>`}
     ${r.batterie ? `
     <div class="batterie" role="radiogroup" aria-label="Que faire de la batterie">
@@ -127,6 +127,13 @@ function energies(t: Quatre): string {
   </ul>`;
 }
 
+/** D'où vient le courant de la maison, en une seule barre. */
+function origine(b: Bilan): string {
+  const soleil = b.jour.consommee > 0 ? Math.round((100 * b.jour.solaireUtilisee) / b.jour.consommee) : 0;
+  return `<div class="origine"><p><b>${soleil}\u00a0%</b> de soleil</p><p><b>${100 - soleil}\u00a0%</b> acheté</p>
+    <span aria-hidden="true"><i style="width:${soleil}%"></i></span></div>`;
+}
+
 export function panneauJournee(b: Bilan): string {
   const moments = [['matin', 'Matin'], ['midi', 'Midi'], ['soir', 'Soir'], ['nuit', 'Nuit']];
   return `
@@ -147,8 +154,9 @@ export function panneauSoir(b: Bilan, o: { fin: string | null }): string {
       <h2 tabindex="-1"><span class="gain-somme">${eurosSignes(gain)}</span> <span class="gain-mot">${mot}</span></h2>
       <p>${b.depense > 0 ? `Dépensé cette saison : ${euros(b.depense)}` : `Météo : ${meteoReelle(b.meteoPrevue, b.meteo)}`}</p>
     </header>
-    ${energies(b.semestre)}
+    ${origine(b)}
     <p class="phrase">${txt(b.phrase)}</p>
+    <details class="detail"><summary>Où est passée l'énergie ?</summary>${energies(b.semestre)}</details>
     <div class="actions">
       ${o.fin ? `<button type="button" class="plaque" data-action="terminer">${txt(o.fin)}</button>` : `
       ${b.tour > 0 ? '<button type="button" class="plaque plaque-seconde" data-action="memes">Mêmes réglages</button>' : ''}
@@ -160,7 +168,7 @@ export function panneauFinEssai(etat: Etat): string {
   const gagne = etat.historique.reduce((s, b) => s + gainAffiche(b), 0);
   return `
     <header class="enseigne enseigne-simple"><div><h2 tabindex="-1">Fin de l'essai</h2></div></header>
-    <p class="recit">Bilan de l'année : <b>${eurosSignes(gagne)}</b>. Ton compte est à <b>${eurosSignes(etat.compte)}</b>, ${etat.compte < 0 ? 'encore dans le rouge' : 'dans le vert'}.</p>
+    <p class="recit">En ${etat.tour / 2} ans : <b>${eurosSignes(gagne)}</b>, et une famille <b>${MOTS[humeur(etat.moral)]}</b>. Ton compte est à <b>${eurosSignes(etat.compte)}</b>, ${etat.compte < 0 ? 'encore dans le rouge' : 'dans le vert'}.</p>
     <p class="recit">La partie complète durera 20&nbsp;ans, avec des achats et des surprises.</p>
     <div class="actions"><button type="button" class="plaque" data-action="jouer">Rejouer</button></div>
     <button type="button" class="lien" data-action="calcul">Comment c'est calculé</button>`;

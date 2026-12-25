@@ -17,7 +17,8 @@ export function reglageAttentif(etat: Etat): Choix {
   // Ce que le soleil de midi peut faire tourner, en gros, avant les heures creuses.
   const soleil = etat.puissance * saison * temps;
   const midiSi = (seuil: number) => (soleil >= seuil ? 'midi' : 'soir');
-  return reglage(etat, midiSi(0.7), midiSi(1.2), midiSi(3), 'garder');
+  // La machine jamais la nuit : elle réveille la famille. La voiture à midi seulement si le moral suit.
+  return reglage(etat, 'midi', midiSi(1.2), etat.moral >= 55 ? midiSi(3) : 'soir', 'garder');
 }
 
 export function acheterSiPossible(etat: Etat, ...ordre: Achat[]): Achat | null {

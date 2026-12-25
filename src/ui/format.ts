@@ -42,6 +42,6 @@ export function phraseDuPremierTour(b: Bilan): string {
     case 'midi': return (b.flux.find((f) => f.periode === 'midi')?.reseauVersMaison ?? 0) >= 0.1
       ? 'Ta machine a tourné à midi : ton panneau ne suffisait pas, tu as acheté le reste au prix fort.'
       : 'Ta machine a tourné à midi, avec le courant de ton panneau.';
-    case 'soir': return 'Ta machine a tourné tard : ton panneau dormait, mais le courant était moins cher.';
+    case 'soir': return 'Ta machine a tourné la nuit : le courant était moins cher, mais Lili a mal dormi.';
   }
 }

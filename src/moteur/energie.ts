@@ -46,7 +46,6 @@ export function consommationDuJour(saison: Saison, appareils: Record<Appareil, C
  */
 const SERT: Record<ModeBatterie, Record<Periode, boolean>> = {
   garder: { matin: true, midi: true, soir: true, nuit: true },
-  utiliser: { matin: true, midi: true, soir: true, nuit: true },
   vendre: { matin: false, midi: false, soir: false, nuit: false },
 };
 
@@ -70,7 +69,7 @@ function derouler(production: ParPeriode, consommation: ParPeriode, capacite: nu
     };
     const servir = () => {
       if (!SERT[mode][periode]) return;
-      const reserve = mode === 'garder' && periode === 'nuit' ? besoinMatin : 0;
+      const reserve = periode === 'nuit' ? besoinMatin : 0;
       batterieVersMaison = Math.min(manque, Math.max(0, stock - reserve));
       stock -= batterieVersMaison;
     };

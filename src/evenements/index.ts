@@ -78,9 +78,9 @@ function scenario(type: TypeEvenement, etat: Etat): Scenario {
         titre: 'Canicule',
         texte: 'Beaucoup de soleil, mais tes panneaux ont chaud et produisent un peu moins bien. Tes soirées sont étouffantes.',
         issues: [
-          { id: 'canicule-clim', titre: 'Sortir la clim', detail: 'Gratuit, mais gourmand le soir. Ta batterie peut aider.',
+          { id: 'canicule-clim', titre: 'Sortir la clim', detail: 'Tout le monde dort, mais gourmand le soir.',
             effet: { facteurProduction: h.productionCanicule, facteurConsoSoir: h.soirClim } },
-          { id: 'canicule-ventilateur', titre: 'Acheter un ventilateur', detail: `${euros(h.coutVentilateur)}, et très peu de courant le soir.`,
+          { id: 'canicule-ventilateur', titre: 'Acheter un ventilateur', detail: `${euros(h.coutVentilateur)}, très peu de courant, mais des nuits chaudes.`,
             effet: { facteurProduction: h.productionCanicule, facteurConsoSoir: h.soirVentilateur, cout: h.coutVentilateur } },
         ],
       };
@@ -89,9 +89,9 @@ function scenario(type: TypeEvenement, etat: Etat): Scenario {
         titre: 'Hiver gris',
         texte: 'Des semaines sous les nuages : tes panneaux produisent moins, et tu chauffes et éclaires plus le soir.',
         issues: [
-          { id: 'gris-film', titre: 'Isoler les fenêtres', detail: `Un film à ${euros(h.coutFilm)} pour l'hiver : moins de courant le soir.`,
+          { id: 'gris-film', titre: 'Isoler les fenêtres', detail: `Un film à ${euros(h.coutFilm)} pour l'hiver : plus chaud, moins de courant.`,
             effet: { facteurProduction: h.productionGris, facteurConsoSoir: h.soirFilm, cout: h.coutFilm } },
-          { id: 'gris-rien', titre: 'Ne rien changer', detail: 'Rien à payer, mais un peu plus de courant le soir.',
+          { id: 'gris-rien', titre: 'Ne rien changer', detail: 'Rien à payer, mais la famille a froid le soir.',
             effet: { facteurProduction: h.productionGris, facteurConsoSoir: h.soirGris } },
         ],
       };

@@ -1,4 +1,4 @@
-/** 2 : essai de deux tours, sans achat ni événement. 3 : partie entière. */
+/** 2 : essai de quatre ans, sans achat ni événement. 3 : partie entière. */
 const ETAPE_LIVREE: 2 | 3 = 2;
 
 /** En développement seulement, ?etape=3 permet d'essayer la partie entière. */
@@ -12,4 +12,4 @@ function etapeActive(): 2 | 3 {
 }
 
 export const ETAPE: 2 | 3 = etapeActive();
-export const TOURS_ESSAI = 2;
+export const TOURS_ESSAI = 8;

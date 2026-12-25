@@ -1,17 +1,16 @@
 // Contrat partagé entre le moteur, la scène et l'interface. Aucune dépendance à l'affichage.
 export type Saison = 'ete' | 'hiver';
 export type Meteo = 'soleil' | 'nuages' | 'gris';
-/** Choix offerts au joueur. « soir » = tard le soir, en heures creuses (période « nuit » du moteur). */
+/** Choix offerts au joueur. « soir » = la nuit, en heures creuses (période « nuit » du moteur) ; affiché « Nuit ». */
 export type Creneau = 'matin' | 'midi' | 'soir';
 /** Périodes calculées, dans l'ordre de la journée. */
 export type Periode = 'matin' | 'midi' | 'soir' | 'nuit';
 export type Appareil = 'machine' | 'ballon' | 'voiture';
 /**
  * garder  : le surplus charge la batterie, qui sert d'abord aux heures chères (soir, puis matin) ; la nuit n'a que le reste.
- * utiliser: le surplus charge la batterie, qui sert dès que la maison en a besoin, nuit comprise.
  * vendre  : le surplus part au réseau, la batterie ne travaille pas.
  */
-export type ModeBatterie = 'garder' | 'utiliser' | 'vendre';
+export type ModeBatterie = 'garder' | 'vendre';
 export type Achat = 'panneau' | 'batterie' | 'pilotage';
 export type TypeEvenement = 'canicule' | 'hiver-gris' | 'hausse-prix' | 'panne' | 'batterie-vieillit';
 
@@ -75,6 +74,9 @@ export interface Bilan {
   compteApres: number;
   /** vrai au premier tour qui finit avec un compte >= 0 */
   passageAuVert: boolean;
+  /** moral de la famille, 0 à 100 */
+  moralAvant: number;
+  moralApres: number;
   /** UNE phrase, en français, tirée des choix du joueur */
   phrase: string;
 }
@@ -92,6 +94,8 @@ export interface Etat {
   batterieNeuve: number;
   pilotage: boolean;
   voiture: boolean;
+  /** moral de la famille, 0 à 100 */
+  moral: number;
   prixPlein: number;  // €/kWh
   prixCreux: number;
   prixVente: number;

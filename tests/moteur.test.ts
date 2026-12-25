@@ -6,19 +6,19 @@ import { compterEuros } from '../src/moteur/economie';
 import { consommationDuJour, repartirProduction, simulerJournee, totaliser } from '../src/moteur/energie';
 import { FREQUENCE_EXTREME, JOURS_PAR_TOUR, PROBA_METEO } from '../src/moteur/hypotheses';
 import {
-  LIMITE_DETTE, NB_TOURS, PUISSANCE_MAX, choixParDefaut, jouer, nouvellePartie, offres,
+  LIMITE_DETTE, NB_TOURS, accepter, humeur, penible, PUISSANCE_MAX, choixParDefaut, jouer, nouvellePartie, offres,
   type Bilan, type Choix, type Creneau, type Etat, type Evenement, type FluxPeriode, type ModeBatterie, type TotauxEnergie,
 } from '../src/moteur/index';
 
 const EPS = 1e-6;
 const CRENEAUX: Creneau[] = ['matin', 'midi', 'soir'];
-const MODES: ModeBatterie[] = ['garder', 'utiliser', 'vendre'];
+const MODES: ModeBatterie[] = ['garder', 'vendre'];
 const un = <T>(alea: () => number, l: readonly T[]): T => l[Math.floor(alea() * l.length)]!;
 
 function auHasard(etat: Etat, alea: () => number): Choix {
   const possibles = offres(etat).filter((o) => o.possible).map((o) => o.achat);
   return {
-    appareils: { machine: un(alea, CRENEAUX), ballon: un(alea, CRENEAUX), voiture: un(alea, CRENEAUX) },
+    appareils: accepter(etat, { machine: un(alea, CRENEAUX), ballon: un(alea, CRENEAUX), voiture: un(alea, CRENEAUX) }),
     batterie: un(alea, MODES),
     achat: possibles.length && alea() < 0.3 ? un(alea, possibles) : null,
     evenement: etat.evenement ? un(alea, etat.evenement.options).id : null,
@@ -108,13 +108,6 @@ describe('énergie', () => {
       if (nuit!.batterieVersMaison > 1e-9) expect(matin!.reseauVersMaison).toBeLessThan(1e-6);
     }
     expect(totaliser(simulerJournee(repartirProduction('ete', 12), conso, 5, 'vendre')).stockee).toBe(0);
-  });
-
-  it('« garder », le réglage par défaut, n\'est jamais un piège face à « utiliser »', () => {
-    for (const saison of ['ete', 'hiver'] as const) for (const kwc of [0.5, 1.5, 3.5, 6]) for (const batterie of [1, 3, 5, 9]) for (const ballon of ['midi', 'soir'] as const) {
-      const gain = (mode: ModeBatterie) => semestre({ saison, kwc, batterie, ballon, mode });
-      expect(gain('garder')).toBeGreaterThanOrEqual(gain('utiliser') - 1e-6);
-    }
   });
 });
 
@@ -238,11 +231,12 @@ describe('partie', () => {
     expect(() => jouer({ ...e, tour: NB_TOURS }, c)).toThrow(/finie/);
   });
 
-  it('le pilotage fait au moins aussi bien que n\'importe quel placement', () => {
+  it('le pilotage fait au moins aussi bien que tout placement que la famille supporte', () => {
     const e = { ...nouvellePartie(8), puissance: 3.5 };
     const c = choixParDefaut(e);
     const auto = jouer({ ...e, pilotage: true }, c).bilan.gain;
     for (const machine of CRENEAUX) for (const ballon of CRENEAUX) {
+      if (penible('machine', 'ete', machine) || penible('ballon', 'ete', ballon)) continue;
       expect(auto).toBeGreaterThanOrEqual(jouer(e, { ...c, appareils: { machine, ballon, voiture: 'soir' } }).bilan.gain - 1e-9);
     }
   });
@@ -321,5 +315,58 @@ describe('leçons du jeu', () => {
       const apport = total(10) - total(0);
       expect(apport).toBeLessThan(10 * DONNEES.coutBatterie.valeur);
     }
+  });
+});
+
+describe('la famille', () => {
+  const avec = (machine: Creneau, ballon: Creneau) => (e: Etat): Choix =>
+    ({ ...choixParDefaut(e), appareils: accepter(e, { machine, ballon, voiture: 'soir' }) });
+
+  it('garde un moral entre 0 et 100, et le bilan suit l\'état', () => {
+    for (let g = 0; g < 50; g++) {
+      const alea = mulberry32(g + 300);
+      let moral = nouvellePartie(g).moral;
+      for (const b of partie(g, (e) => auHasard(e, alea)).bilans) {
+        expect(b.moralAvant).toBe(moral);
+        moral = b.moralApres;
+        expect(moral).toBeGreaterThanOrEqual(0);
+        expect(moral).toBeLessThanOrEqual(100);
+      }
+    }
+  });
+
+  it('le chauffe-eau la nuit donne une douche chaude au réveil : jamais pire que le matin ou midi', () => {
+    for (const tour of [0, 1]) {
+      const e = { ...nouvellePartie(3), tour };
+      const moral = (ballon: Creneau) => jouer(e, avec('midi', ballon)(e)).bilan.moralApres;
+      expect(moral('soir')).toBeGreaterThan(moral('midi'));
+      expect(moral('midi')).toBeGreaterThan(moral('matin'));
+    }
+  });
+
+  it('la machine chaque nuit fatigue la famille en 3 tours, puis elle la refuse', () => {
+    let e = nouvellePartie(5);
+    for (let i = 0; i < 3; i++) e = jouer(e, avec('soir', 'soir')(e)).etat;
+    expect(humeur(e.moral)).toBe('fatigue');
+    const bout = { ...e, moral: 20 };
+    expect(() => jouer(bout, { ...choixParDefaut(bout), appareils: { machine: 'soir', ballon: 'soir', voiture: 'soir' } })).toThrow(/famille refuse/);
+    expect(choixParDefaut(bout).appareils.machine).toBe('midi');
+  });
+
+  it('une famille fatiguée coûte de l\'argent, une famille en forme en économise un peu', () => {
+    const e = nouvellePartie(6);
+    const gain = (moral: number) => jouer({ ...e, moral }, choixParDefaut(e)).bilan.gain;
+    expect(gain(90)).toBeGreaterThan(gain(60));
+    expect(gain(60)).toBeGreaterThan(gain(35));
+    expect(gain(35)).toBeGreaterThan(gain(10));
+  });
+
+  it('tout lancer la nuit pendant 20 ans rapporte moins que ménager la famille', () => {
+    let nuit = 0, jour = 0;
+    for (let g = 0; g < 20; g++) {
+      nuit += partie(g, avec('soir', 'soir')).etat.compte;
+      jour += partie(g, avec('midi', 'soir')).etat.compte;
+    }
+    expect(jour / 20).toBeGreaterThan(nuit / 20 + 300);
   });
 });

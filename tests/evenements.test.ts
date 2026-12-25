@@ -16,7 +16,7 @@ function hasard(graine: number): () => number {
 function etatFactice(p: Partial<Etat> = {}): Etat {
   return {
     graine: 1, tour: 0, compte: -1500, puissance: 0.5, panneaux: 1, batterie: 1, batterieNeuve: 1, pilotage: false,
-    voiture: false, prixPlein: 0.2142, prixCreux: 0.1589, prixVente: 0.011, prevision: { meteo: 'soleil', confiance: 0.7 },
+    voiture: false, moral: 60, prixPlein: 0.2142, prixCreux: 0.1589, prixVente: 0.011, prevision: { meteo: 'soleil', confiance: 0.7 },
     evenement: null, anneeVert: null, historique: [], interne: {}, ...p,
   };
 }

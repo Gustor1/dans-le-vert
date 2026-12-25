@@ -1,7 +1,7 @@
 // Une partie = une graine + la liste des choix : le moteur étant pur, on la rejoue pour la retrouver.
 import type { Choix } from '../moteur/types';
 
-const CLE = 'dans-le-vert:partie:1';
+const CLE = 'dans-le-vert:partie:2';
 export interface Partie { graine: number; choix: Choix[] }
 
 export function lirePartie(): Partie | null {
