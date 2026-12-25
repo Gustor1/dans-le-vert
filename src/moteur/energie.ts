@@ -40,9 +40,12 @@ export function consommationDuJour(saison: Saison, appareils: Record<Appareil, C
   return c;
 }
 
-/** Quand la batterie a le droit d'alimenter la maison. */
+/**
+ * Quand la batterie a le droit d'alimenter la maison. « garder » vise les heures chères : la nuit, moins chère,
+ * elle ne donne que ce que le matin suivant n'utilisera pas (voir `reserve`).
+ */
 const SERT: Record<ModeBatterie, Record<Periode, boolean>> = {
-  garder: { matin: true, midi: false, soir: true, nuit: false },
+  garder: { matin: true, midi: true, soir: true, nuit: true },
   utiliser: { matin: true, midi: true, soir: true, nuit: true },
   vendre: { matin: false, midi: false, soir: false, nuit: false },
 };
@@ -50,6 +53,8 @@ const SERT: Record<ModeBatterie, Record<Periode, boolean>> = {
 function derouler(production: ParPeriode, consommation: ParPeriode, capacite: number, mode: ModeBatterie, stockInitial: number): FluxPeriode[] {
   const rendement = DONNEES.rendementBatterie.valeur;
   let stock = stockInitial;
+  // Ce que la maison demandera à la batterie au matin, avant que le soleil suffise.
+  const besoinMatin = consommation.matin - SIMULTANEITE.matin * Math.min(production.matin, consommation.matin);
   return PERIODES.map((periode) => {
     const prod = production[periode];
     const conso = consommation[periode];
@@ -65,7 +70,8 @@ function derouler(production: ParPeriode, consommation: ParPeriode, capacite: nu
     };
     const servir = () => {
       if (!SERT[mode][periode]) return;
-      batterieVersMaison = Math.min(manque, stock);
+      const reserve = mode === 'garder' && periode === 'nuit' ? besoinMatin : 0;
+      batterieVersMaison = Math.min(manque, Math.max(0, stock - reserve));
       stock -= batterieVersMaison;
     };
     // Le matin, on a besoin de courant avant que le soleil monte ; ensuite le soleil passe d'abord.

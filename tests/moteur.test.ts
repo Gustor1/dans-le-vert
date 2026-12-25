@@ -101,11 +101,20 @@ describe('énergie', () => {
     expect(Math.abs(an / DONNEES.consommationAnnuelle.valeur - 1)).toBeLessThan(0.05);
   });
 
-  it('« garder » ne vide jamais la batterie à midi ni la nuit, « vendre » ne la touche pas', () => {
+  it('« garder » ne donne à la nuit que ce que le matin n\'utilisera pas, « vendre » ne touche pas la batterie', () => {
     const conso = consommationDuJour('ete', { machine: 'midi', ballon: 'soir', voiture: 'soir' }, true);
-    const [, midi, , nuit] = simulerJournee(repartirProduction('ete', 12), conso, 5, 'garder');
-    expect(midi!.batterieVersMaison + nuit!.batterieVersMaison).toBe(0);
+    for (const cap of [1, 3, 5, 10, 15]) {
+      const [matin, , , nuit] = simulerJournee(repartirProduction('ete', 12), conso, cap, 'garder');
+      if (nuit!.batterieVersMaison > 1e-9) expect(matin!.reseauVersMaison).toBeLessThan(1e-6);
+    }
     expect(totaliser(simulerJournee(repartirProduction('ete', 12), conso, 5, 'vendre')).stockee).toBe(0);
+  });
+
+  it('« garder », le réglage par défaut, n\'est jamais un piège face à « utiliser »', () => {
+    for (const saison of ['ete', 'hiver'] as const) for (const kwc of [0.5, 1.5, 3.5, 6]) for (const batterie of [1, 3, 5, 9]) for (const ballon of ['midi', 'soir'] as const) {
+      const gain = (mode: ModeBatterie) => semestre({ saison, kwc, batterie, ballon, mode });
+      expect(gain('garder')).toBeGreaterThanOrEqual(gain('utiliser') - 1e-6);
+    }
   });
 });
 

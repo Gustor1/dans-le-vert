@@ -7,7 +7,7 @@ export type Creneau = 'matin' | 'midi' | 'soir';
 export type Periode = 'matin' | 'midi' | 'soir' | 'nuit';
 export type Appareil = 'machine' | 'ballon' | 'voiture';
 /**
- * garder  : le surplus charge la batterie, qui ne sert qu'aux heures chères (soir, puis matin).
+ * garder  : le surplus charge la batterie, qui sert d'abord aux heures chères (soir, puis matin) ; la nuit n'a que le reste.
  * utiliser: le surplus charge la batterie, qui sert dès que la maison en a besoin, nuit comprise.
  * vendre  : le surplus part au réseau, la batterie ne travaille pas.
  */
