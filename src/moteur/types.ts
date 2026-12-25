@@ -1,0 +1,106 @@
+// Contrat partagé entre le moteur, la scène et l'interface. Aucune dépendance à l'affichage.
+export type Saison = 'ete' | 'hiver';
+export type Meteo = 'soleil' | 'nuages' | 'gris';
+/** Choix offerts au joueur. « soir » = tard le soir, en heures creuses (période « nuit » du moteur). */
+export type Creneau = 'matin' | 'midi' | 'soir';
+/** Périodes calculées, dans l'ordre de la journée. */
+export type Periode = 'matin' | 'midi' | 'soir' | 'nuit';
+export type Appareil = 'machine' | 'ballon' | 'voiture';
+/**
+ * garder  : le surplus charge la batterie, qui ne sert qu'aux heures chères (soir, puis matin).
+ * utiliser: le surplus charge la batterie, qui sert dès que la maison en a besoin, nuit comprise.
+ * vendre  : le surplus part au réseau, la batterie ne travaille pas.
+ */
+export type ModeBatterie = 'garder' | 'utiliser' | 'vendre';
+export type Achat = 'panneau' | 'batterie' | 'pilotage';
+export type TypeEvenement = 'canicule' | 'hiver-gris' | 'hausse-prix' | 'panne' | 'batterie-vieillit';
+
+export interface OptionEvenement { id: string; titre: string; detail: string; cout: number }
+export interface Evenement { type: TypeEvenement; titre: string; texte: string; options: OptionEvenement[] }
+
+export interface Choix {
+  appareils: Record<Appareil, Creneau>;
+  batterie: ModeBatterie;
+  achat: Achat | null;
+  /** id de l'option choisie si l'état contient un événement, sinon null */
+  evenement: string | null;
+}
+
+/** kWh sur une période d'UNE journée type. */
+export interface FluxPeriode {
+  periode: Periode;
+  production: number;
+  consommation: number;
+  panneauxVersMaison: number;
+  panneauxVersBatterie: number;
+  panneauxVersReseau: number;
+  batterieVersMaison: number;
+  reseauVersMaison: number;
+  /** pertes de la batterie, comptées à la charge */
+  pertes: number;
+  /** contenu de la batterie à la fin de la période */
+  stock: number;
+}
+
+/** kWh d'une journée type. Toujours : produite + achetee = consommee + vendue + pertes. */
+export interface TotauxEnergie {
+  produite: number;
+  consommee: number;
+  /** énergie solaire consommée directement ou via la batterie */
+  solaireUtilisee: number;
+  /** énergie entrée en batterie (avant pertes) */
+  stockee: number;
+  vendue: number;
+  achetee: number;
+  pertes: number;
+}
+
+export interface Bilan {
+  tour: number;      // 0 à 39
+  annee: number;     // 1 à 20
+  saison: Saison;
+  meteoPrevue: Meteo;
+  meteo: Meteo;      // météo réelle
+  choix: Choix;
+  flux: FluxPeriode[];       // 4 périodes, dans l'ordre
+  jour: TotauxEnergie;       // journée type
+  semestre: TotauxEnergie;   // jour × nombre de jours du semestre
+  /** € du semestre : facture évitée par rapport à la même maison sans panneaux, plus la vente. Peut être négatif. */
+  gain: number;
+  recetteVente: number;
+  factureReseau: number;
+  /** € dépensés ce tour : achat + événement (positif) */
+  depense: number;
+  compteAvant: number;
+  compteApres: number;
+  /** vrai au premier tour qui finit avec un compte >= 0 */
+  passageAuVert: boolean;
+  /** UNE phrase, en français, tirée des choix du joueur */
+  phrase: string;
+}
+
+export interface Etat {
+  graine: number;
+  tour: number;      // prochain tour à jouer ; 40 = partie finie
+  compte: number;    // €
+  puissance: number; // kWc installés
+  /** nombre de panneaux dessinés (1 panneau = 0,5 kWc) */
+  panneaux: number;
+  /** capacité utile actuelle, vieillissement compris (kWh) */
+  batterie: number;
+  /** capacité neuve installée (kWh) */
+  batterieNeuve: number;
+  pilotage: boolean;
+  voiture: boolean;
+  prixPlein: number;  // €/kWh
+  prixCreux: number;
+  prixVente: number;
+  prevision: { meteo: Meteo; confiance: number }; // confiance 0..1
+  evenement: Evenement | null;
+  anneeVert: number | null;
+  historique: Bilan[];
+  /** état interne du moteur, à ne pas lire dans l'affichage */
+  interne: Record<string, number>;
+}
+
+export interface OffreAchat { achat: Achat; titre: string; detail: string; cout: number; possible: boolean; raison: string | null }
