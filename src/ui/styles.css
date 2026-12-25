@@ -1,0 +1,258 @@
+:root {
+  --creme: #FFF4DC; --papier: #F7E3B8; --encre: #2A2A3C; --soleil: #F4B32C; --tuile: #D2502B;
+  --sapin: #1E6F4C; --ciel: #9CCFD0; --nuit: #26355C; --rose: #F0A58A;
+  /* dérivés : texte rouge lisible sur papier, veine du bois */
+  --tuile-texte: #9C3416; --veine: #EFD8A6;
+  --police-titre: 'Grandstander Variable', 'Trebuchet MS', system-ui, sans-serif;
+  --police-texte: 'Atkinson Hyperlegible', system-ui, sans-serif;
+  --bord: max(14px, env(safe-area-inset-left), env(safe-area-inset-right));
+  --ecart: 10px;
+}
+*, *::before, *::after { box-sizing: border-box; }
+html { height: 100%; background: var(--papier); -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body {
+  margin: 0; min-height: 100%; color: var(--encre);
+  font: 400 16px/1.35 var(--police-texte);
+  touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none;
+}
+h1, h2, p, ul, ol { margin: 0; padding: 0; }
+ul, ol { list-style: none; }
+button, input, label { touch-action: manipulation; }
+button { font: inherit; color: inherit; cursor: pointer; }
+label { cursor: pointer; }
+.picto { display: block; width: 100%; height: 100%; }
+.hors-ecran { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+:focus-visible { outline: 3px solid var(--nuit); outline-offset: 3px; }
+h2:focus-visible, h2:focus { outline: none; }
+
+/* ---------- Le cadre : la scène en haut, la planche en bas ---------- */
+.jeu {
+  position: relative; isolation: isolate; overflow: hidden;
+  display: flex; flex-direction: column;
+  width: 100%; max-width: 480px; height: 100vh; height: 100dvh; margin: 0 auto;
+  background: var(--ciel); user-select: none; -webkit-user-select: none;
+}
+.jeu > .scene { position: relative; flex: 1 1 0; min-height: 0; overflow: hidden; }
+/* en jeu, la scène garde une taille fixe : seule la planche monte ou descend devant elle */
+.jeu:not([data-phase='titre']) > .scene { position: absolute; inset: 0 0 auto; height: calc(50vh + 6px); height: calc(50dvh + 6px); }
+.compteur-place {
+  position: absolute; z-index: 3; left: 0; right: 0; top: calc(env(safe-area-inset-top) + 10px);
+  display: grid; justify-items: center; pointer-events: none;
+  --compteur-largeur: min(260px, 66vw);
+  transition: transform .4s cubic-bezier(.3, 1.3, .5, 1);
+}
+.fete .compteur-place { transform: translateY(100px); }
+.son {
+  position: absolute; z-index: 4; right: max(6px, env(safe-area-inset-right)); top: calc(env(safe-area-inset-top) + 8px);
+  width: 44px; height: 44px; padding: 10px; border: 0;
+  background: radial-gradient(circle, var(--creme) 17px, var(--encre) 17.5px 19px, transparent 19.5px);
+}
+
+/* le titre peint sur le ciel, comme sur une affiche */
+.affiche-titre {
+  position: absolute; z-index: 2; left: 18px; top: calc(env(safe-area-inset-top) + 26px);
+  font: 800 clamp(54px, 17.4vw, 80px)/.86 var(--police-titre); letter-spacing: -.02em;
+  color: var(--sapin); -webkit-text-stroke: 10px var(--creme); paint-order: stroke fill;
+}
+.jeu:not([data-phase='titre']) .affiche-titre { display: none; }
+.jeu[data-phase='titre'] .compteur-place { visibility: hidden; }
+
+/* ---------- La planche de bois peint, coiffée de tuiles d'Alsace ---------- */
+.planche {
+  position: relative; z-index: 2; flex: none; display: flex; margin-top: auto; min-height: 50vh; min-height: 50dvh;
+  padding: 30px var(--bord) max(12px, env(safe-area-inset-bottom));
+  background: repeating-linear-gradient(var(--papier) 0 70px, var(--veine) 70px 72px);
+  border-top: 3px solid var(--encre);
+}
+.planche::before {
+  content: ''; position: absolute; inset: 0 0 auto; height: 21px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='26' height='21'%3E%3Cg stroke='%232A2A3C' stroke-width='2'%3E%3Cpath d='M-13 0v9a13 11 0 0 0 26 0V0zM13 0v9a13 11 0 0 0 26 0V0z' fill='%23B8431F'/%3E%3Cpath d='M0-9V2a13 9 0 0 0 26 0V-9z' fill='%23D2502B'/%3E%3C/g%3E%3C/svg%3E") repeat-x center top;
+}
+.jeu[data-phase='titre'] .planche { min-height: 0; }
+.planche-corps { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--ecart); }
+.planche-corps > .actions { margin-top: auto; }
+.jeu:is([data-phase='journee'], [data-phase='fin']) .planche-corps { justify-content: space-evenly; }
+.jeu:is([data-phase='journee'], [data-phase='fin']) .actions { margin-top: 0; }
+.entre { animation: entrer .32s cubic-bezier(.2, .9, .3, 1); }
+@keyframes entrer { from { opacity: 0; transform: translateY(14px); pointer-events: none; } to { opacity: 1; transform: none; pointer-events: none; } }
+
+.enseigne { display: flex; align-items: center; gap: 10px; }
+.enseigne > .picto { width: 46px; height: 46px; flex: none; }
+.enseigne h2 { font: 800 24px/1.05 var(--police-titre); padding-top: 3px; }
+.enseigne-simple { text-align: center; justify-content: center; }
+.accroche { font: 700 21px/1.2 var(--police-titre); text-align: center; text-wrap: balance; }
+.recit { font-size: 17px; text-wrap: pretty; }
+
+/* la bulle du premier tour, qui pointe vers la frise */
+.bulle {
+  position: relative; padding: 9px 12px; background: var(--nuit); color: var(--creme);
+  font-weight: 700; border-radius: 4px; text-wrap: balance;
+}
+.bulle::after {
+  content: ''; position: absolute; left: 50%; bottom: -8px; margin-left: -9px;
+  border: 9px solid transparent; border-top-color: var(--nuit); border-bottom: 0;
+}
+
+/* ---------- La frise de la journée : on pose l'appareil dans le ciel ---------- */
+.frise { display: grid; }
+.frise-rang { display: grid; grid-template-columns: 70px repeat(3, 1fr); }
+.frise[data-rangs='1'] .frise-rang { grid-template-columns: repeat(3, 1fr); }
+.frise[data-rangs='1'] :is(.frise-nom, .frise-tete > span) { display: none; }
+.frise-nom { align-self: center; font: 700 16px/1 var(--police-titre); padding-top: 3px; }
+.ciel-matin { background: var(--rose); }
+.ciel-midi { background: var(--ciel); }
+.ciel-soir { background: var(--nuit); color: var(--creme); }
+.ciel {
+  padding: 5px 4px 2px; text-align: center; text-wrap: balance; border-top: 2.5px solid var(--encre);
+}
+.ciel .picto { display: inline-block; width: 28px; height: 28px; margin-right: 4px; vertical-align: middle; }
+.ciel b { font: 800 18px/1 var(--police-titre); vertical-align: -4px; }
+.ciel small { display: block; margin-top: 2px; font-size: 13px; line-height: 1.1; }
+:is(.ciel, .case).ciel-matin { border-left: 2.5px solid var(--encre); }
+:is(.ciel, .case).ciel-soir { border-right: 2.5px solid var(--encre); }
+.ciel.ciel-matin { border-top-left-radius: 8px; }
+.ciel.ciel-soir { border-top-right-radius: 8px; }
+.frise-rang:last-child .case { border-bottom: 2.5px solid var(--encre); }
+.frise-rang:last-child .ciel-matin { border-bottom-left-radius: 8px; }
+.frise-rang:last-child .ciel-soir { border-bottom-right-radius: 8px; }
+
+.case { position: relative; display: grid; place-items: center; min-height: 52px; }
+.frise[data-rangs='1'] .case { min-height: 84px; }
+.case input, .volet input, .offre input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: inherit; }
+.jeton {
+  display: grid; place-items: center; width: 46px; height: 46px; padding: 7px; border-radius: 50%;
+  border: 2.5px dashed currentColor; transform: scale(.62); pointer-events: none;
+}
+.jeton .picto { visibility: hidden; }
+.frise[data-rangs='1'] .jeton { width: 72px; height: 72px; padding: 12px; }
+.case input:checked + .jeton { background: var(--soleil); border: 2.5px solid var(--encre); transform: none; animation: poser .28s cubic-bezier(.3, 1.6, .5, 1); }
+.case input:checked + .jeton .picto { visibility: visible; }
+.case input:focus-visible + .jeton { outline: 3px solid var(--nuit); outline-offset: 2px; }
+.ciel-soir input:focus-visible + .jeton { outline-color: var(--creme); }
+@keyframes poser { from { transform: translateY(-12px) scale(.8); } }
+
+.auto { display: flex; align-items: center; gap: 10px; font-weight: 700; }
+.auto .picto { width: 44px; height: 44px; flex: none; }
+
+/* ---------- La batterie : trois volets peints ---------- */
+.batterie { display: grid; grid-template-columns: repeat(3, 1fr); border: 2.5px solid var(--encre); border-radius: 8px; overflow: hidden; }
+.volet { position: relative; display: grid; }
+.volet + .volet { border-left: 2.5px solid var(--encre); }
+.volet-corps {
+  display: grid; justify-items: center; align-content: center; gap: 2px; min-height: 78px; padding: 4px 4px 9px; text-align: center;
+  font-size: 15px; line-height: 1.12; background: var(--creme); text-wrap: balance;
+}
+.volet-corps .picto { width: 34px; height: 34px; }
+.volet input:checked + .volet-corps { background: var(--soleil); font-weight: 700; box-shadow: inset 0 -6px var(--encre); }
+.volet input:focus-visible + .volet-corps { outline: 3px solid var(--nuit); outline-offset: -5px; }
+
+/* ---------- Les boutons : plaques vissées ---------- */
+.actions { display: flex; gap: 10px; justify-content: center; }
+.plaque {
+  position: relative; flex: 1.7 1 0; min-width: 0; min-height: 58px; padding: 8px 20px 5px; border: 3px solid var(--encre); border-radius: 9px;
+  background: var(--soleil); font: 800 21px/1.05 var(--police-titre);
+}
+.plaque::before, .plaque::after {
+  content: ''; position: absolute; top: 50%; width: 6px; height: 6px; margin-top: -3px; border-radius: 50%; background: var(--encre);
+}
+.plaque::before { left: 7px; }
+.plaque::after { right: 7px; }
+.plaque:active { background: #E39E14; }
+.plaque-seconde { flex-grow: 1; background: var(--creme); font-size: 17px; padding-inline: 15px; }
+.plaque-seconde:active { background: var(--veine); }
+.plaque span, .plaque small { display: block; }
+.plaque small { font: 400 14px/1.1 var(--police-texte); white-space: nowrap; }
+.lien {
+  align-self: center; min-height: 44px; padding: 8px 14px; border: 0; background: none;
+  text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 1.5px;
+}
+
+/* ---------- La journée ---------- */
+.moments { display: grid; grid-template-columns: repeat(4, 1fr); text-align: center; font: 700 16px/1 var(--police-titre); border-bottom: 2.5px solid var(--encre); }
+.moments li { position: relative; padding: 6px 0 12px; }
+.moments .actif { font-weight: 800; }
+.moments .actif::after {
+  content: ''; position: absolute; left: 50%; bottom: -10px; width: 17px; height: 17px; margin-left: -8.5px;
+  background: var(--soleil); border: 2.5px solid var(--encre); border-radius: 50%;
+}
+.jeu[data-phase='journee'] { cursor: pointer; }
+
+.energies { display: grid; grid-template-columns: repeat(4, 1fr); text-align: center; }
+.energies li { display: grid; justify-items: center; align-content: start; gap: 1px; padding: 6px 2px; line-height: 1.1; }
+.energies li + li { border-left: 2px dotted var(--encre); }
+.energies .picto { width: 40px; height: 40px; }
+.energies b { font: 800 21px/1 var(--police-titre); padding-top: 4px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.energies b small { font: 400 13px/1 var(--police-texte); }
+.energies li > span:last-child { font-size: 15px; }
+/* la même forme que celle qui circule dans la scène */
+.energie-dessin { position: relative; display: block; }
+.goutte { position: absolute; right: -18px; bottom: 0; width: 17px; height: 17px; }
+.jeu[data-phase='journee'] .energie-dessin { opacity: .38; transition: opacity .2s, transform .2s; }
+.jeu[data-phase='journee'] .actif .energie-dessin { opacity: 1; transform: scale(1.14); }
+
+/* ---------- Le soir ---------- */
+.gain { text-align: center; }
+.gain h2 { display: flex; flex-wrap: wrap; justify-content: center; align-items: baseline; column-gap: 8px; color: var(--sapin); }
+.gain-perte h2 { color: var(--tuile-texte); }
+.gain-somme { font: 800 40px/1 var(--police-titre); padding-top: 4px; }
+.gain-mot { font: 700 18px/1 var(--police-titre); }
+.phrase {
+  padding: 10px 12px; background: var(--nuit); color: var(--creme); border-radius: 4px;
+  font-size: 17px; line-height: 1.3; text-wrap: pretty;
+}
+
+/* ---------- Achats et événements ---------- */
+.offres { display: grid; border-block: 2.5px solid var(--encre); }
+.offre { position: relative; display: block; }
+.offre + .offre, .reponse + .reponse { border-top: 2px dotted var(--encre); }
+.offre-corps, .reponse { display: flex; align-items: center; gap: 10px; min-height: 58px; padding: 6px 8px; }
+.offre-corps .picto { width: 38px; height: 38px; flex: none; }
+.offre-texte { flex: 1; min-width: 0; }
+.offre-texte b { font: 700 17px/1.1 var(--police-titre); }
+.offre-texte small, .offre-prix small { display: block; font-size: 14px; line-height: 1.2; }
+.offre-prix { text-align: right; flex: none; }
+.offre-prix b { font: 800 18px/1.1 var(--police-titre); white-space: nowrap; }
+.offre input:checked + .offre-corps { background: var(--soleil); box-shadow: inset 6px 0 var(--encre); padding-left: 14px; }
+.offre input:disabled + .offre-corps { background: repeating-linear-gradient(-45deg, transparent 0 7px, var(--veine) 7px 9px); }
+.offre input:disabled + .offre-corps .picto { opacity: .45; }
+.offre input:focus-visible + .offre-corps { outline: 3px solid var(--nuit); outline-offset: -3px; }
+.reponse { width: 100%; border: 0; background: none; text-align: left; }
+.reponse:active { background: var(--soleil); }
+
+.plein:not([hidden]) { position: fixed; inset: 0; z-index: 20; overflow-y: auto; background: var(--creme); }
+
+/* ---------- Petits écrans (iPhone SE) ---------- */
+@media (max-height: 740px) {
+  :root { --ecart: 7px; }
+  .planche { padding-top: 22px; padding-bottom: max(9px, env(safe-area-inset-bottom)); }
+  .planche::before { height: 15px; background-size: auto 15px; }
+  .compteur-place { top: calc(env(safe-area-inset-top) + 6px); --compteur-largeur: 208px; }
+  .fete .compteur-place { transform: translateY(70px); }
+  .enseigne > .picto { width: 38px; height: 38px; }
+  .enseigne h2 { font-size: 21px; }
+  .accroche { font-size: 19px; }
+  .recit { font-size: 16px; }
+  .bulle { padding: 6px 10px; font-size: 15px; }
+  .case { min-height: 46px; }
+  .jeton { width: 42px; height: 42px; padding: 6px; }
+  .frise[data-rangs='1'] .case { min-height: 72px; }
+  .frise[data-rangs='1'] .jeton { width: 62px; height: 62px; padding: 10px; }
+  .volet-corps { min-height: 66px; font-size: 14px; padding: 2px 3px 8px; }
+  .volet-corps .picto { width: 26px; height: 26px; }
+  .plaque { min-height: 50px; font-size: 19px; }
+  .plaque-seconde { font-size: 16px; }
+  .gain-somme { font-size: 33px; }
+  .energies .picto { width: 32px; height: 32px; }
+  .energies b { font-size: 19px; }
+  .phrase { font-size: 16px; padding: 7px 10px; }
+}
+/* téléphone couché : on accepte de défiler plutôt que d'écraser la scène */
+@media (max-height: 520px) {
+  .jeu { height: auto; min-height: 100dvh; }
+  .jeu > .scene, .jeu:not([data-phase='titre']) > .scene { position: relative; flex: none; height: 300px; }
+  .planche { min-height: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+}
