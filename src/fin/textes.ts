@@ -1,3 +1,4 @@
+import { ACHATS } from '../moteur';
 import type { Achat, Etat } from '../moteur/types';
 
 const ESP = '\u00a0';
@@ -20,6 +21,11 @@ export const NOMS_ACHATS: Record<Achat, [string, string]> = {
   panneau: ['panneaux', 'panneaux'],
   batterie: ['batterie', 'batterie'],
   pilotage: ['pilotage', 'pilotage'],
+  thermo: ['chauffe-eau sobre', 'chauffe-eau sobre'],
+  visite: ['visite d\'entretien', 'visites d\'entretien'],
+  onduleur: ['onduleur neuf', 'onduleurs neufs'],
+  'batterie-neuve': ['batterie remplacée', 'batteries remplacées'],
+  'panneaux-neufs': ['panneaux remplacés', 'panneaux remplacés'],
 };
 
 export interface Resume {
@@ -43,7 +49,7 @@ export function resumer(etat: Etat, bonne: number[]): Resume {
   comptes.forEach((c, i) => { if (c < 0) dernierRouge = i; });
   return {
     comptes,
-    achats: h.flatMap((b, i) => (b.choix.achat ? [{ point: i + 1, achat: b.choix.achat }] : [])),
+    achats: h.flatMap((b, i) => b.choix.achats.map((achat) => ({ point: i + 1, achat }))),
     final,
     bonneFinale: bonne.length ? bonne[bonne.length - 1] : final,
     premiereAnnee: etat.anneeVert ?? (premier > 0 ? anneeDuPoint(premier) : null),
@@ -108,7 +114,7 @@ export function verdict(r: Resume, graine: number): string {
 }
 
 export function listeAchats(r: Resume): { achat: Achat; fois: number }[] {
-  return (['kit', 'panneau', 'batterie', 'pilotage'] as Achat[])
+  return [...ACHATS]
     .map((achat) => ({ achat, fois: r.achats.filter((a) => a.achat === achat).length }))
     .filter((x) => x.fois > 0);
 }
@@ -126,6 +132,28 @@ export function resumeCourbe(r: Resume): string {
     `La bonne stratégie termine à ${eurosSignes(r.bonneFinale)}.`,
   ];
   return phrases.join(' ');
+}
+
+export interface Moment { annee: number; titre: string; texte: string }
+/** Ce qui est arrivé, et ce que le joueur a décidé : un moment par saison où il s'est passé quelque chose. */
+export function momentsVecus(etat: Etat): Moment[] {
+  return etat.historique.flatMap((b) => {
+    const compte = new Map<Achat, number>();
+    b.choix.achats.forEach((a) => compte.set(a, (compte.get(a) ?? 0) + 1));
+    const achete = [...compte].map(([a, n]) => `${NOMS_ACHATS[a][0]}${n > 1 ? ` ×${n}` : ''}`).join(', ');
+    const vie = b.histoire ? [{ annee: b.annee, titre: b.histoire.titre, texte: `Tu as choisi : ${b.histoire.reponse.toLowerCase().replace(/[\s\u00a0\u202f]*[!.]$/, "")}.` }] : [];
+    const achat = achete ? [{ annee: b.annee, titre: 'Achat', texte: `${achete[0]!.toUpperCase()}${achete.slice(1)}.` }] : [];
+    const vert = b.passageAuVert ? [{ annee: b.annee, titre: 'Dans le vert !', texte: `Ton compte passe à ${eurosSignes(b.compteApres)}.` }] : [];
+    return [...vie, ...achat, ...vert];
+  });
+}
+
+/** D'où vient l'argent : le départ, le soleil et les horaires, les gestes sobres, les dépenses. La somme fait le score. */
+export function composition(etat: Etat): { depart: number; soleil: number; gestes: number; depenses: number } {
+  const h = etat.historique;
+  const somme = (f: (b: Etat['historique'][number]) => number): number => h.reduce((t, b) => t + f(b), 0);
+  const gestes = somme((b) => b.gainGestes);
+  return { depart: h[0]?.compteAvant ?? etat.compte, soleil: somme((b) => b.gain) - gestes, gestes, depenses: -somme((b) => b.depense) };
 }
 
 export function nomDuPoint(p: number): string {

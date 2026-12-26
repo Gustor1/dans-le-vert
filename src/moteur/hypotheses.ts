@@ -25,7 +25,7 @@ export const PROBA_METEO: Record<Saison, Record<Meteo, number>> = {
 export const METEO_EXCLUE: Partial<Record<TypeEvenement, Meteo>> = { canicule: 'gris', 'hiver-gris': 'soleil' };
 /** Part des étés avec canicule et des hivers gris, mesurée sur des parties simulées (voir tests/moteur.test.ts).
  *  Sert à recaler les autres semestres pour que la production moyenne reste DONNEES.productionAnnuelle. */
-export const FREQUENCE_EXTREME: Record<Saison, number> = { ete: 0.095, hiver: 0.11 };
+export const FREQUENCE_EXTREME: Record<Saison, number> = { ete: 0.055, hiver: 0.053 };
 /** Part des prévisions « sûres » ; le reste du temps, la météo est retirée au sort. Juste environ 3 fois sur 4. */
 export const SURETE_PREVISION = { min: 0.45, max: 0.77 };
 
@@ -49,6 +49,10 @@ export const PUISSANCE_MAX = 6;
 export const BATTERIE_MAX = 15;
 /** Un achat est refusé s'il fait passer le compte sous cette limite (€). */
 export const LIMITE_DETTE = -6000;
+
+/** Le matériel se remplace à partir d'un certain âge (tours) ; une visite d'entretien au plus tous les 3 ans. */
+export const AGE_REMPLACEMENT = 10;
+export const TOURS_ENTRE_VISITES = 6;
 
 export const ANNEE_VOITURE = 6;
 

@@ -2,7 +2,7 @@
 // Le niveau se compte en litres d'eau à 40 °C, celle qui sort de la douche.
 import { DONNEES } from '../donnees';
 import { modulo, NB_PAS, pasDeLHeure } from './horloge';
-import { FOYERS, type Foyer } from './foyers';
+import { foyerDe, type Foyer } from './foyers';
 import type { Douche, FoyerId, Heure, Saison } from './types';
 
 /** Eau froide du réseau, °C. */
@@ -19,11 +19,13 @@ const KWH_PAR_LITRE_DEGRE = 1.163e-3;
 export const reserve = (f: Foyer, s: Saison): number => (f.ballon * PART_UTILE * (CHAUDE - EAU_FROIDE[s])) / (DOUCHE - EAU_FROIDE[s]);
 const kwhParLitre = (s: Saison): number => KWH_PAR_LITRE_DEGRE * (DOUCHE - EAU_FROIDE[s]);
 
-/** kWh par jour : l'eau tirée, plus la chaleur perdue par le ballon. */
-export function kwhBallon(f: Foyer, s: Saison): number {
+/** kWh de chaleur par jour : l'eau tirée, plus la chaleur perdue par le ballon. */
+function chaleur(f: Foyer, s: Saison): number {
   return f.eau.reduce((n, e) => n + e.litres, 0) * kwhParLitre(s) + reserve(f, s) * kwhParLitre(s) * PERTE_PAR_HEURE * 24;
 }
-export const dureeBallon = (f: Foyer, s: Saison): number => Math.max(1, Math.ceil((2 * kwhBallon(f, s)) / DONNEES.puissanceBallon.valeur)) / 2;
+/** kWh de courant par jour. */
+export const kwhBallon = (f: Foyer, s: Saison): number => chaleur(f, s) / f.cop;
+export const dureeBallon = (f: Foyer, s: Saison): number => Math.max(1, Math.ceil((2 * chaleur(f, s)) / DONNEES.puissanceBallon.valeur)) / 2;
 
 export const CHAUD = 0.9;
 export const TIEDE = 0.5;
@@ -61,6 +63,6 @@ const memoire = new Map<string, Douche[]>();
 export function douchesDuJour(foyer: FoyerId, s: Saison, depart: Heure): Douche[] {
   const cle = `${foyer}${s}${depart}`;
   let d = memoire.get(cle);
-  if (!d) memoire.set(cle, d = calculer(FOYERS[foyer], s, depart));
+  if (!d) memoire.set(cle, d = calculer(foyerDe(foyer), s, depart));
   return d;
 }

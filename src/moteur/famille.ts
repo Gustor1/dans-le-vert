@@ -2,7 +2,7 @@
 // Les points de moral sont une hypothèse de JEU, sans source : à citer dans « Comment c'est calculé ».
 // L'eau chaude, elle, suit une vraie logique de ballon : voir eau.ts.
 import { douchesDuJour } from './eau';
-import { FOYERS } from './foyers';
+import { foyerDe } from './foyers';
 import { dansPlage, modulo, pasDeLHeure, recouvrement } from './horloge';
 import { DUREE_MACHINE, DUREE_VOITURE } from './hypotheses';
 import type { Appareil, Etat, FoyerId, Heure, Plage, Saison } from './types';
@@ -22,6 +22,11 @@ const EAU = { chaude: 1, tiede: -4, froide: -10 } as const;
 const PENIBLE = -6;
 export const CONFORT_EVENEMENT: Record<string, number> = {
   'canicule-clim': 4, 'canicule-ventilateur': -3, 'gris-film': 4, 'gris-rien': -5, 'prix-veilles': -2, 'panne-attendre': -3,
+  'sale-perche': -1, 'demarcheur-signer': -6,
+  'tele-midi': -1, 'tele-soir': 1, 'bebe-seche': 4, 'bebe-corde': 0, 'piscine-non': -3, 'piscine-oui': 10, 'ado-rien': 2, 'ado-pommeau': -1,
+  'linge-Lili': -2, 'sac-Lili': 3, 'petits-picnic': 2, 'petits-gateaux': 5, 'atelier-soir': 4, 'atelier-jour': 0, 'froid-plaid': 0, 'froid-radiateur': 4,
+  'claire-rien': 2, 'claire-pommeau': 0, 'claire-salut': 1, 'jeux-soir': 4, 'jeux-jour': -2, 'jour-ok': 6, 'binta-plaid': 0, 'binta-radiateur': 4,
+  'douches-rien': 2, 'douches-pommeau': 0, 'linge-Moussa': -2, 'sac-Moussa': 3, 'frigo-garage': 2,
 };
 export const CONFORT_VERT = 10;
 
@@ -45,7 +50,7 @@ export function poidsSommeil(p: Plage, h: Heure): number {
 }
 /** Qui la machine réveille, et combien d'heures. */
 export function bruit(foyer: FoyerId, h: Heure): Bruit[] {
-  return FOYERS[foyer].sommeil.map((d) => {
+  return foyerDe(foyer).sommeil.map((d) => {
     let gene = 0;
     for (let i = 0; i < DUREE_MACHINE * 2; i++) gene += poidsSommeil(d, modulo(pasDeLHeure(h) + i) / 2) / 2;
     return { qui: d.qui, heures: recouvrement(h, DUREE_MACHINE, [d]), gene, fin: !estSieste(d) && dansPlage(h, d) && poidsSommeil(d, h) < 1 };
@@ -64,7 +69,7 @@ export function confort(foyer: FoyerId, a: Appareil, saison: Saison, h: Heure): 
 export const penible = (foyer: FoyerId, a: Appareil, saison: Saison, h: Heure): boolean => confort(foyer, a, saison, h) <= PENIBLE;
 
 /** La voiture ne peut charger que quand elle est là, pendant toute la recharge. */
-export const voitureLa = (foyer: FoyerId, h: Heure): boolean => recouvrement(h, DUREE_VOITURE, FOYERS[foyer].voitureAbsente) === 0;
+export const voitureLa = (foyer: FoyerId, h: Heure): boolean => recouvrement(h, DUREE_VOITURE, foyerDe(foyer).voitureAbsente) === 0;
 
 const APPAREILS: readonly Appareil[] = ['machine', 'ballon', 'voiture'];
 export function confortAppareils(foyer: FoyerId, heures: Record<Appareil, Heure>, saison: Saison, voiture: boolean): number {

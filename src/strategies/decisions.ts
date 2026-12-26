@@ -1,6 +1,6 @@
 // Les 2 décisions qui ont le plus compté : on rejoue la partie en n'en changeant qu'une.
 import {
-  CONFORT_EVENEMENT, anneeDuTour, bruit, choixParDefaut, confort, direHeure, douchesDuJour, jouer, nouvellePartie, saisonDuTour,
+  CONFORT_EVENEMENT, TOUR_INVESTIR, anneeDuTour, bruit, choixParDefaut, confort, direHeure, douchesDuJour, jouer, nouvellePartie, saisonDuTour,
 } from '../moteur/index';
 import type { Achat, Appareil, Bilan, Choix, Etat, FoyerId, Heure, ModeBatterie, Saison } from '../moteur/index';
 import { apercu, heuresUtiles, type Apercu } from './apercu';
@@ -26,8 +26,14 @@ const NOM: Record<Achat, { titre: string; ton: string; plus: string }> = {
   panneau: { titre: 'Tes panneaux', ton: 'Ces 2 panneaux', plus: 'Avec 2 panneaux de plus' },
   batterie: { titre: 'Ta batterie', ton: 'Cette batterie', plus: 'Avec 2 kWh de batterie de plus' },
   pilotage: { titre: 'Le pilotage', ton: 'Ce pilotage', plus: 'Avec le pilotage automatique' },
+  thermo: { titre: 'Ton chauffe-eau', ton: 'Ce chauffe-eau', plus: 'Avec un chauffe-eau thermodynamique' },
+  visite: { titre: "La visite d'entretien", ton: 'Cette visite', plus: "Avec une visite d'entretien" },
+  onduleur: { titre: "L'onduleur neuf", ton: 'Cet onduleur', plus: 'Avec un onduleur neuf' },
+  'batterie-neuve': { titre: 'Ta batterie neuve', ton: 'Cette batterie', plus: 'Avec une batterie neuve' },
+  'panneaux-neufs': { titre: 'Tes panneaux neufs', ton: 'Ces panneaux neufs', plus: 'Avec des panneaux neufs' },
 };
-const pluriel = (a: Achat): boolean => a === 'panneau';
+const FEMININ: readonly Achat[] = ['batterie', 'batterie-neuve', 'visite'];
+const pluriel = (a: Achat): boolean => a === 'panneau' || a === 'panneaux-neufs';
 const liste = (noms: string[]): string => (noms.length < 2 ? noms.join('') : `${noms.slice(0, -1).join(', ')} et ${noms.at(-1)}`);
 
 /** Ce que cette heure coûte aux gens, ou null : « Lili dort mal », « Nora a l'eau tiède ». */
@@ -52,7 +58,8 @@ function plusFrequent<T>(liste: T[]): T | undefined {
   return [...compte].sort((a, b) => b[1] - a[1])[0]?.[0];
 }
 
-export function decisionsCles(historique: Bilan[], graine: number, foyer: FoyerId = 'martin'): DecisionCle[] {
+/** Toutes les décisions qui ont changé quelque chose, et celles qu'on ne cite que faute de mieux. */
+export function peserDecisions(historique: Bilan[], graine: number, foyer: FoyerId = 'martin'): { candidates: Candidate[]; reserve: Candidate[] } {
   const choix = historique.map((b) => b.choix);
   /** L'état avant chaque tour : une partie changée au tour t se rejoue à partir de là. */
   const etats: Etat[] = [nouvellePartie(graine, foyer)];
@@ -63,6 +70,14 @@ export function decisionsCles(historique: Bilan[], graine: number, foyer: FoyerI
    * `horsRemplacement` : sans compter le remplacement d'une vieille batterie. Un achat en change la date ou
    * l'arrivée, mais c'est une autre décision du joueur, jugée à part.
    */
+  /** Un événement qui tombe à une autre date reçoit la réponse déjà donnée au même : on ne juge qu'une décision à la fois. */
+  const reponses = new Map<string, string>();
+  choix.forEach((c, i) => { const e = etats[i]!.evenement; if (e && c.evenement) reponses.set(e.cle, c.evenement); });
+  const repondre = (e: Etat, c: Choix): Choix => {
+    if (!e.evenement || e.evenement.options.some((o) => o.id === c.evenement)) return c;
+    const dite = reponses.get(e.evenement.cle);
+    return { ...c, evenement: e.evenement.options.some((o) => o.id === dite) ? dite! : choixParDefaut(e).evenement };
+  };
   const rejouer = (voulus: Choix[], horsRemplacement = false): number | null => {
     let debut = voulus.findIndex((c, i) => c !== choix[i]);
     if (debut < 0) debut = voulus.length;
@@ -73,8 +88,8 @@ export function decisionsCles(historique: Bilan[], graine: number, foyer: FoyerI
     };
     if (horsRemplacement) for (let i = 0; i < debut; i++) compter(etats[i]!, choix[i]!);
     for (const voulu of voulus.slice(debut)) {
-      const c = assainir(etat, voulu);
-      if (c.achat !== voulu.achat) return null;
+      const c = assainir(etat, repondre(etat, voulu));
+      if (c.achats.length !== voulu.achats.length) return null;
       if (horsRemplacement) compter(etat, c);
       etat = jouer(etat, c, { phrase: false }).etat;
     }
@@ -88,42 +103,43 @@ export function decisionsCles(historique: Bilan[], graine: number, foyer: FoyerI
   const reserve: Candidate[] = [];
   const quand = (t: number): string => `année ${anneeDuTour(t)}`;
 
-  // 1. Chaque achat : sans lui, ou plus tôt.
+  // 1. Chaque sorte d'achat, à chaque date : sans elle, ou plus tôt.
   choix.forEach((c, tour) => {
-    if (!c.achat) return;
-    const nom = NOM[c.achat];
-    const sans = rejouer(avec(choix, tour, { achat: null }), true);
-    if (sans === null) return;
-    const impact = reelAchats - sans;
-    const s = pluriel(c.achat);
-    candidates.push({
-      sujet: c.achat, genre: 'achat', tour, impact, titre: `${nom.titre}, ${quand(tour)}`,
-      texte: impact >= 0
-        ? `${nom.ton} ${s ? 'ont' : 'a'} remboursé ${s ? 'leur' : 'son'} prix et t'${s ? 'ont' : 'a'} rapporté ${euros(impact)} de plus.`
-        : `${nom.ton} ne ${s ? 'se sont pas remboursés' : "s'est pas remboursé"}${c.achat === 'batterie' ? 'e' : ''} : sans, tu finirais ${euros(impact)} plus haut.`,
-    });
-    const libre = choix.findIndex((x, i) => i < tour && !x.achat);
-    if (libre < 0 || impact < 0) return;
-    for (let t = libre; t < tour; t++) {
-      if (choix[t]!.achat) continue;
-      const tot = rejouer(avec(avec(choix, tour, { achat: null }), t, { achat: c.achat }), true);
-      if (tot === null) continue; // pas encore assez de marge avec la banque
-      if (tot > reelAchats) {
-        candidates.push({
-          sujet: c.achat, genre: 'achat', tour, impact: reelAchats - tot, titre: `${nom.titre}, ${quand(tour)}`,
-          texte: `Bon achat, mais tardif : dès l'année ${anneeDuTour(t)}, tu finirais ${euros(tot - reelAchats)} plus haut.`,
-        });
+    for (const achat of new Set(c.achats)) {
+      const n = c.achats.filter((a) => a === achat).length;
+      const reste = c.achats.filter((a) => a !== achat);
+      const nom = NOM[achat];
+      const sans = rejouer(avec(choix, tour, { achats: reste }), true);
+      if (sans === null) continue;
+      const impact = reelAchats - sans;
+      const s = pluriel(achat), e = FEMININ.includes(achat) ? 'e' : '';
+      const ton = n === 1 ? nom.ton : achat === 'panneau' ? `Ces ${2 * n} panneaux` : nom.ton;
+      candidates.push({
+        sujet: achat, genre: 'achat', tour, impact, titre: `${nom.titre}, ${quand(tour)}`,
+        texte: impact >= 0
+          ? `${ton} ${s ? 'ont' : 'a'} remboursé ${s ? 'leur' : 'son'} prix et t'${s ? 'ont' : 'a'} rapporté ${euros(impact)} de plus.`
+          : `${ton} ne ${s ? 'se sont pas remboursés' : `s'est pas remboursé${e}`} : sans, tu finirais ${euros(impact)} plus haut.`,
+      });
+      if (impact < 0) continue;
+      for (let t = TOUR_INVESTIR; t < tour; t++) {
+        const tot = rejouer(avec(avec(choix, tour, { achats: reste }), t, { achats: [...choix[t]!.achats, ...Array<Achat>(n).fill(achat)] }), true);
+        if (tot === null) continue; // pas encore assez de marge avec la banque
+        if (tot > reelAchats) {
+          candidates.push({
+            sujet: achat, genre: 'achat', tour, impact: reelAchats - tot, titre: `${nom.titre}, ${quand(tour)}`,
+            texte: `Bon achat, mais tardif : dès l'année ${anneeDuTour(t)}, tu finirais ${euros(tot - reelAchats)} plus haut.`,
+          });
+        }
+        break;
       }
-      break;
     }
   });
 
   // 2. L'achat qui a manqué, au premier moment possible.
-  for (const achat of ['kit', 'panneau', 'batterie', 'pilotage'] as const) {
-    if (achat === 'pilotage' && choix.some((c) => c.achat === 'pilotage')) continue;
-    for (let t = 0; t < choix.length; t++) {
-      if (choix[t]!.achat) continue;
-      const fin = rejouer(avec(choix, t, { achat }), true);
+  for (const achat of ['kit', 'panneau', 'batterie', 'pilotage', 'thermo'] as const) {
+    if ((achat === 'pilotage' || achat === 'thermo') && choix.some((c) => c.achats.includes(achat))) continue;
+    for (let t = TOUR_INVESTIR; t < choix.length; t++) {
+      const fin = rejouer(avec(choix, t, { achats: [...choix[t]!.achats, achat] }), true);
       if (fin === null) continue;
       if (fin > reelAchats) {
         candidates.push({
@@ -146,7 +162,7 @@ export function decisionsCles(historique: Bilan[], graine: number, foyer: FoyerI
   const vues = new Map<number, Apercu>();
   const vue = (i: number): Apercu => {
     let v = vues.get(i);
-    if (!v) vues.set(i, v = apercu(etats[i]!, choix[i]!.achat, choix[i]!.evenement, { [historique[i]!.meteo]: 1 }));
+    if (!v) vues.set(i, v = apercu(etats[i]!, choix[i]!.achats, choix[i]!.evenement, { [historique[i]!.meteo]: 1 }));
     return v;
   };
   const depart = choixParDefaut(etats[0]!).appareils;
@@ -160,13 +176,15 @@ export function decisionsCles(historique: Bilan[], graine: number, foyer: FoyerI
       const fixe = memes.length >= tours.length / 2;
       if (fixe) tours = memes;
       const tour = memes[0]!;
+      // La famille a pu changer en route : on juge avec celle du milieu de cette habitude.
+      const moment = historique[tours[tours.length >> 1]!]!.foyer;
       const poser = (h: Heure): Choix[] => choix.map((c, i) => (tours.includes(i) ? { ...c, appareils: { ...c.appareils, [a]: h } } : c));
       const estime = (h: Heure): number => tours.reduce((s, i) => s + vue(i).gain({ ...choix[i]!.appareils, [a]: h }, choix[i]!.batterie), 0);
       const titre = `${APPAREIL[a][0]!.toUpperCase()}${APPAREIL[a].slice(1)}, ${SAISON[saison]}`;
       const action = `${VERBE[a]} ${APPAREIL[a]}`;
-      const mais = (h: Heure): string => { const p = prixHumain(foyer, a, saison, h); return p ? ` Mais ${p}.` : ''; };
+      const mais = (h: Heure): string => { const p = prixHumain(moment, a, saison, h); return p ? ` Mais ${p}.` : ''; };
 
-      const autre = heuresUtiles(foyer, a, saison).map((h) => ({ h, e: estime(h) })).reduce((x, y) => (y.e > x.e ? y : x)).h;
+      const autre = heuresUtiles(moment, a, saison).map((h) => ({ h, e: estime(h) })).reduce((x, y) => (y.e > x.e ? y : x)).h;
       const mieux = autre === actuel && fixe ? null : rejouer(poser(autre));
       if (mieux !== null && mieux > reel) {
         candidates.push({
@@ -174,7 +192,7 @@ export function decisionsCles(historique: Bilan[], graine: number, foyer: FoyerI
           texte: (fixe
             ? `${action} à ${direHeure(autre)} plutôt qu'à ${direHeure(actuel)} t'aurait rapporté ${euros(mieux - reel)} de plus.`
             : `${action} toujours à ${direHeure(autre)} t'aurait rapporté ${euros(mieux - reel)} de plus.`)
-            + (confort(foyer, a, saison, autre) < confort(foyer, a, saison, actuel) || !fixe ? mais(autre) : ''),
+            + (confort(moment, a, saison, autre) < confort(moment, a, saison, actuel) || !fixe ? mais(autre) : ''),
         });
       }
       // Bonne habitude : on la compare aux heures d'avant le jeu. Ne pas y toucher n'est pas une décision.
@@ -220,8 +238,9 @@ export function decisionsCles(historique: Bilan[], graine: number, foyer: FoyerI
       if (pris && mieux) {
         const { impact } = mieux;
         const dur = (CONFORT_EVENEMENT[mieux.id] ?? 0) < (CONFORT_EVENEMENT[c.evenement] ?? 0) - 4 ? ' Mais la famille aurait eu moins de confort.' : '';
-        candidates.push({
-          sujet: `evenement-${ev.type}`, genre: 'evenement', tour, impact, titre: `${ev.titre}, ${quand(tour)}`,
+        // Refuser le vendeur à la porte va de soi : ce n'est une vraie décision que si on a signé.
+        (ev.cle === 'demarcheur' && impact > 0 ? reserve : candidates).push({
+          sujet: `evenement-${ev.cle}`, genre: 'evenement', tour, impact, titre: `${ev.titre}, ${quand(tour)}`,
           texte: impact >= 0
             ? `« ${pris.titre} » t'a rapporté ${euros(impact)} de plus que « ${mieux.titre} ».`
             : `« ${mieux.titre} » t'aurait laissé ${euros(impact)} de plus que « ${pris.titre} ».${dur}`,
@@ -230,6 +249,11 @@ export function decisionsCles(historique: Bilan[], graine: number, foyer: FoyerI
     }
   }
 
+  return { candidates, reserve };
+}
+
+export function decisionsCles(historique: Bilan[], graine: number, foyer: FoyerId = 'martin'): DecisionCle[] {
+  const { candidates, reserve } = peserDecisions(historique, graine, foyer);
   // La plus forte, puis la plus forte d'un autre genre (achat, réglage, événement) si elle compte, sinon d'un autre sujet.
   const parPoids = (a: Candidate, b: Candidate) => Math.abs(b.impact) - Math.abs(a.impact);
   candidates.sort(parPoids);

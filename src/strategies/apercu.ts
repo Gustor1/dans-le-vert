@@ -1,11 +1,10 @@
 // Estimer un tour sans le jouer : les mêmes formules que `jouer`, pour une heure ou une autre, en quelques microsecondes.
 import { effetEvenement } from '../evenements/index';
-import { installer } from '../moteur/achats';
 import { facteurMeteo } from '../moteur/alea';
 import { factureReference, fraisVente } from '../moteur/economie';
 import { appareilDuFoyer, consommationDuJour, echangesDuJour, pasCreux, productionDuJour, repartirProduction } from '../moteur/energie';
 import { CONFORT_EVENEMENT, confort, facteurFamille, moralSuivant } from '../moteur/famille';
-import { FOYERS, JOURS, SOLEIL, empechement, penible, saisonDuTour } from '../moteur/index';
+import { foyerDe, preparer, JOURS, SOLEIL, empechement, penible, saisonDuTour } from '../moteur/index';
 import type { Achat, Appareil, Etat, FoyerId, Heure, Meteo, ModeBatterie, Saison } from '../moteur/index';
 import { APPAREILS, HEURES } from './partie';
 
@@ -24,24 +23,18 @@ export interface Apercu {
 }
 
 /** Le tour à venir, événement et achat compris, sous plusieurs météos pondérées. */
-export function apercu(etat: Etat, achat: Achat | null, evenement: string | null, poids: Poids): Apercu {
+export function apercu(etat: Etat, achats: readonly Achat[], evenement: string | null, poids: Poids): Apercu {
   const saison = saisonDuTour(etat.tour);
-  const { foyer } = etat;
   const type = etat.evenement?.type ?? null;
-  const e: Etat = { ...etat, interne: { ...etat.interne } };
   const effet = evenement === null ? null : effetEvenement(etat, evenement);
-  if (effet) {
-    e.prixPlein *= 1 + effet.hausseprix;
-    e.prixCreux *= 1 + effet.hausseprix;
-    e.batterie = effet.batterieRemplacee ? e.batterieNeuve : e.batterie * effet.facteurBatterie;
-  }
-  if (achat) installer(e, achat);
+  const e = preparer(etat, { achats: [...achats], evenement }).etat;
+  const { foyer } = e;
   const fixe = (e.interne.santePanneaux ?? 1) * (effet?.facteurProduction ?? 1);
   const cas = (Object.entries(poids) as [Meteo, number][]).filter(([, p]) => p > 0).map(([m, p]) => ({
     p, production: repartirProduction(saison, productionDuJour(saison, e.puissance, facteurMeteo(saison, m, type) * fixe)),
   }));
   const prix = { plein: e.prixPlein, creux: e.prixCreux, vente: e.prixVente };
-  const constante = factureReference(foyer, saison, e.voiture, prix) - fraisVente(saison);
+  const constante = factureReference(e.temoin, saison, e.voiture, prix) - fraisVente(saison);
   const creux = pasCreux(foyer, saison);
   const soir = (effet?.facteurConsoSoir ?? 1) * facteurFamille(etat.moral);
   const jours = JOURS[saison];
@@ -71,9 +64,9 @@ export function heuresUtiles(foyer: FoyerId, a: Appareil, saison: Saison): reado
   const cle = foyer + a + saison;
   let liste = candidates.get(cle);
   if (!liste) {
-    const { duree } = appareilDuFoyer(FOYERS[foyer], a, saison);
+    const { duree } = appareilDuFoyer(foyerDe(foyer), a, saison);
     const dans = (h: number): Heure => (h + 24) % 24;
-    const plages = FOYERS[foyer].heuresCreuses[saison].flatMap((p) => [p.debut, dans(p.debut + 1), dans(p.fin - duree)]);
+    const plages = foyerDe(foyer).heuresCreuses[saison].flatMap((p) => [p.debut, dans(p.debut + 1), dans(p.fin - duree)]);
     const fort = HEURES.filter((h) => Number.isInteger(h) && SOLEIL[saison][h * 2]! > 0.03).map((h) => dans(h - Math.floor(duree / 2)));
     const possible = (h: Heure): boolean => !empechement({ moral: 0, foyer }, a, saison, h) && !penible(foyer, a, saison, h);
     liste = [...new Set([...plages, ...fort])].filter(possible).sort((x, y) => x - y);

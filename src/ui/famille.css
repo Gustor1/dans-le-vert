@@ -3,10 +3,11 @@
   position: absolute; z-index: -1; left: 6px; right: 10px; bottom: calc(100% - 4px);
   display: flex; align-items: flex-end; gap: 6px; pointer-events: none;
 }
-.jeu:is([data-phase='titre'], [data-phase='achats'], [data-phase='evenement']) .famille { display: none; }
+.jeu:is([data-phase='titre'], [data-phase='evenement']) .famille { display: none; }
 .fam-gens { display: flex; flex: none; }
 .fam-tete { --taille: 1; width: calc(58px * var(--taille)); height: calc(77px * var(--taille)); align-self: flex-end; transform-origin: 50% 100%; transition: transform .25s cubic-bezier(.3, 1.6, .5, 1); }
 .fam-tete + .fam-tete { margin-left: -8px; }
+.fam-serres .fam-tete + .fam-tete { margin-left: -14px; }
 .fam-tete svg { display: block; width: 100%; height: 100%; overflow: visible; }
 .fam-parle { transform: translateY(-6px) scale(1.08); position: relative; z-index: 1; }
 .fam-change { animation: fam-sursaut .34s cubic-bezier(.3, 1.6, .5, 1); }

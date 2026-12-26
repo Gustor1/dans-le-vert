@@ -5,7 +5,10 @@ export type Meteo = 'soleil' | 'nuages' | 'gris';
 export type Heure = number;
 /** De `debut` à `fin`, en heures. Passe minuit si fin < debut (22 → 6). fin peut valoir 24. */
 export interface Plage { debut: Heure; fin: Heure }
-export type FoyerId = 'martin' | 'weber' | 'diallo';
+/** Les trois familles au départ. */
+export type Souche = 'martin' | 'weber' | 'diallo';
+/** Une famille et ce qui lui est arrivé : « martin », puis « martin+bebe+pommeau ». Voir `foyerDe`. */
+export type FoyerId = string;
 /** Résumé de la journée pour l'affichage : matin 6-11 h, midi 11-17 h, soir 17-22 h, nuit 22-6 h.
  *  Le calcul, lui, se fait par demi-heure. Ces périodes ne disent PAS si l'heure est creuse : voir `achatCreux`. */
 export type Periode = 'matin' | 'midi' | 'soir' | 'nuit';
@@ -15,16 +18,19 @@ export type Appareil = 'machine' | 'ballon' | 'voiture';
  * vendre  : le surplus part au réseau, la batterie ne travaille pas.
  */
 export type ModeBatterie = 'garder' | 'vendre';
-export type Achat = 'kit' | 'panneau' | 'batterie' | 'pilotage';
-export type TypeEvenement = 'canicule' | 'hiver-gris' | 'hausse-prix' | 'panne' | 'batterie-vieillit';
+export type Achat = 'kit' | 'panneau' | 'panneaux-neufs' | 'onduleur' | 'visite' | 'batterie' | 'batterie-neuve' | 'thermo' | 'pilotage';
+export type TypeEvenement = 'canicule' | 'hiver-gris' | 'hausse-prix' | 'panne' | 'batterie-vieillit'
+  | 'vie' | 'chauffe-eau' | 'demarcheur' | 'salissure' | 'grele';
 
 export interface OptionEvenement { id: string; titre: string; detail: string; cout: number }
-export interface Evenement { type: TypeEvenement; titre: string; texte: string; options: OptionEvenement[] }
+/** `cle` : quel événement précisément (« bebe », « panne »...). `change` : la vie de la maison n'est plus la même, il faut revoir ses heures. */
+export interface Evenement { type: TypeEvenement; cle: string; change: boolean; titre: string; texte: string; options: OptionEvenement[] }
 
 export interface Choix {
   appareils: Record<Appareil, Heure>;
   batterie: ModeBatterie;
-  achat: Achat | null;
+  /** autant d'achats que la banque l'accepte, dans l'ordre */
+  achats: Achat[];
   /** id de l'option choisie si l'état contient un événement, sinon null */
   evenement: string | null;
 }
@@ -65,6 +71,10 @@ export interface Bilan {
   annee: number;     // 1 à 20
   saison: Saison;
   foyer: FoyerId;
+  /** la même famille sans panneaux ni bons gestes : la maison à laquelle on compare */
+  temoin: FoyerId;
+  /** ce qui est arrivé et ce que le joueur a répondu, pour raconter la partie */
+  histoire: { cle: string; titre: string; reponse: string } | null;
   meteoPrevue: Meteo;
   meteo: Meteo;      // météo réelle
   choix: Choix;
@@ -76,6 +86,8 @@ export interface Bilan {
   douches: Douche[];
   /** € de la saison : facture évitée par rapport à la même maison sans panneaux, plus la vente. Peut être négatif. */
   gain: number;
+  /** la part du gain qui vient des gestes sobres, sans les panneaux (linge étendu, pommeau, chauffe-eau...). Peut être négative. */
+  gainGestes: number;
   /** € de surplus vendu, avant frais */
   recetteVente: number;
   /** € de frais fixes pour pouvoir vendre son surplus ; déjà retirés du gain */
@@ -105,6 +117,8 @@ export interface Douche { qui: string; heure: Heure; bain: boolean; eau: 'chaude
 export interface Etat {
   graine: number;
   foyer: FoyerId;
+  /** la même famille, sans tes achats ni tes gestes */
+  temoin: FoyerId;
   tour: number;      // prochain tour à jouer ; 40 = partie finie
   compte: number;    // €
   puissance: number; // kWc installés
@@ -115,6 +129,9 @@ export interface Etat {
   /** capacité neuve installée (kWh) */
   batterieNeuve: number;
   pilotage: boolean;
+  /** tours de pose de l'onduleur et de la dernière visite d'entretien (null : jamais) */
+  onduleurPose: number;
+  visite: number | null;
   voiture: boolean;
   /** moral de la famille, 0 à 100 */
   moral: number;

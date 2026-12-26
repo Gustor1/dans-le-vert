@@ -1,9 +1,9 @@
 import './fin.css';
 import type { Etat } from '../moteur/types';
-import { FOYERS, LISTE_FOYERS, humeur, type Humeur } from '../moteur';
+import { FOYERS, LISTE_FOYERS, soucheDe, humeur, type Humeur } from '../moteur';
 import { DONNEES } from '../donnees';
 import { creerCourbe } from './courbe';
-import { entier, eurosSignes, NOMS_ACHATS, resumeCourbe, resumer, verdict, type Resume } from './textes';
+import { composition, entier, eurosSignes, momentsVecus, NOMS_ACHATS, resumeCourbe, resumer, verdict, type Resume } from './textes';
 
 export interface OptionsFin {
   etat: Etat;
@@ -139,6 +139,54 @@ function scenarios(o: OptionsFin, final: number): HTMLElement {
   return s;
 }
 
+/** Quatre lignes qui s'additionnent : le score n'a rien de magique. */
+function argent(o: OptionsFin, final: number): HTMLElement {
+  const c = composition(o.etat);
+  const s = el('section', 'fin-argent');
+  s.append(el('h2', '', 'D\'où vient ton résultat ?'));
+  const dl = el('dl');
+  const ligne = (nom: string, aide: string, v: number, total = false): void => {
+    const d = el('div', total ? 'fin-total' : '');
+    const dt = el('dt', '', nom);
+    if (aide) dt.append(el('small', '', aide));
+    d.append(dt, el('dd', '', eurosSignes(v)));
+    dl.append(d);
+  };
+  ligne('Ton installation de départ', 'un panneau, une petite batterie', c.depart);
+  ligne('Le soleil et tes horaires', 'le courant que tu n\'as pas acheté, et la vente', c.soleil);
+  if (Math.abs(c.gestes) >= 1) ligne('Les choix de la famille', 'consommer moins ou plus, sans rapport avec les panneaux', c.gestes);
+  ligne('Achats, entretien et réparations', '', c.depenses);
+  ligne('Après 20 ans', '', final, true);
+  s.append(dl);
+  return s;
+}
+
+/** La partie racontée : les premiers moments, puis le reste à la demande. */
+function vie(etat: Etat): HTMLElement | null {
+  const moments = momentsVecus(etat);
+  if (!moments.length) return null;
+  const s = el('section', 'fin-vie');
+  s.append(el('h2', '', 'Tes 20 ans'));
+  const liste = (l: typeof moments): HTMLElement => {
+    const ol = el('ol');
+    for (const m of l) {
+      const li = el('li');
+      const corps = el('div');
+      corps.append(el('b', '', m.titre), el('span', '', m.texte));
+      li.append(el('span', 'fin-an', `an ${m.annee}`), corps);
+      ol.append(li);
+    }
+    return ol;
+  };
+  s.append(liste(moments.slice(0, 5)));
+  if (moments.length > 5) {
+    const d = el('details', 'fin-suite-vie');
+    d.append(el('summary', '', `Voir les ${moments.length - 5} autres moments`), liste(moments.slice(5)));
+    s.append(d);
+  }
+  return s;
+}
+
 const centimes = (x: number): string => `${String(Math.round(x * 100))}\u00a0c`;
 function aRetenir(): HTMLElement {
   const s = el('section', 'fin-retenir');
@@ -186,7 +234,7 @@ export function creerEcranFin(hote: HTMLElement, o: OptionsFin): void {
   const h1 = el('h1', 'fin-titre');
   h1.tabIndex = -1;
   h1.append(el('span', '', '20 ans plus tard'), el('span', 'fin-cache', ` : ${eurosSignes(r.final)}, ${vert ? 'dans le vert' : 'dans le rouge'}`));
-  const foyer = FOYERS[o.etat.foyer];
+  const foyer = FOYERS[soucheDe(o.etat.foyer)];
   tete.append(h1, el('p', 'fin-chez', `chez ${foyer.nom}`), compteur(r.final));
 
   const mot = el('section', 'fin-mot');
@@ -201,7 +249,8 @@ export function creerEcranFin(hote: HTMLElement, o: OptionsFin): void {
   if (o.bonne.length) courbe.append(el('p', 'fin-cle', 'Trait plein : toi. En pointillé : une bonne stratégie, avec la même famille et la même météo, sans connaître l\'avenir.'));
   courbe.append(tableau(r, o.bonne));
 
-  racine.append(tete, mot, ...(o.scenarios.length ? [scenarios(o, r.final)] : []), courbe);
+  const recit = vie(o.etat);
+  racine.append(tete, mot, argent(o, r.final), ...(o.scenarios.length ? [scenarios(o, r.final)] : []), courbe, ...(recit ? [recit] : []));
 
   if (o.decisions.length) {
     const s = el('section', 'fin-decisions');

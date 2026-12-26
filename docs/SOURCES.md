@@ -1,6 +1,6 @@
 # Sources des chiffres
 
-À jour au 25 décembre 2026. Les valeurs vivent dans `src/donnees.ts` ; ce tableau les recopie. En cas d'écart, `donnees.ts` a raison.
+À jour au 26 décembre 2026. Les valeurs vivent dans `src/donnees.ts` ; ce tableau les recopie. En cas d'écart, `donnees.ts` a raison.
 
 - **Page ouverte** : la page ou le PDF a été lu. Le chiffre y est, ou la fourchette dans laquelle il a été choisi.
 - **Extrait** : vu seulement dans le résumé d'un moteur de recherche. Moins sûr.
@@ -38,6 +38,17 @@
 | abonnement | 190,81 € TTC/an | [CRE, historique officiel des tarifs réglementés, heures pleines / heures creuses, 6 kVA](https://www.cre.fr/fileadmin/Documents/Open_data/Marches_de_detail/Option_HPHC.csv) | 2026-08-01 | page ouverte | Le même avec ou sans panneaux : il ne change pas le résultat du jeu. |
 | puissanceBallon | 2 kW | [Résistance courante d’un chauffe-eau de 150 à 200 L](https://eau.selectra.info/consommation/chauffe-eau) | 2026 | extrait |  |
 | consommationAnnuelle (repère) | 4500 kWh/an | [CRE : client résidentiel moyen au tarif réglementé](https://www.cre.fr/fileadmin/Documents/Communiques_de_presse/2026/260716_CP_TRVE_Aout_2026.pdf) | 2026-07-16 | extrait |  |
+| coutThermo | 3000 € posé | [Chauffe-eau thermodynamique : 2 000 à 5 000 € pose comprise selon JeChange, 1 290 à 4 530 € selon Selectra](https://www.jechange.fr/energie/chauffage/chauffe-eau-thermodynamique) | 2026-12 | extrait | Choix dans la fourchette, sans compter les aides. |
+| coutBallon | 1000 € posé | [Chauffe-eau électrique classique : 500 à 1 500 €](https://climate.selectra.com/fr/renovation-energetique/chauffe-eau/electrique) | 2026-12 | extrait | Milieu de la fourchette. Dans le jeu, on ne compte que la différence avec le thermodynamique quand le vieux ballon lâche. |
+| copThermo | 3 fois moins de courant | [ADEME citée par Selectra : environ 810 kWh par an au lieu de 2 420 pour trois personnes](https://selectra.info/energie/renovation-energetique/chauffe-eau/thermodynamique/consommation) | 2026-12 | extrait |  |
+| coutVisite | 200 € par visite | [photovoltaique.info : quelques centaines d’euros ; un passage tous les cinq ans améliore la longévité, un entretien annuel n’est pas nécessaire](https://www.photovoltaique.info/fr/preparer-un-projet/quel-modele-economique/connaitre-les-couts-et-evaluer-la-rentabilite/couts-de-fonctionnement/) | 2026-12-25 | page ouverte | Bas de la fourchette. Le même site conseille ailleurs de ne pas dépasser 10 % de ce que l’installation rapporte en un an. |
+| franchise | 250 € | [Franchise d’une assurance habitation avec panneaux : 100 à 500 €](https://www.france-epargne.fr/academy/assurance-habitation/assurance-panneaux-solaires-le-guide-complet-2025) | 2025 | extrait | Choix dans la fourchette. Tous les contrats ne couvrent pas la grêle de la même façon. |
+| pommeau | 30 € | [TCS, tests de pommeaux économes : 30 à 60 francs suisses](https://www.tcs.ch/fr/tests-conseils/tests/home/pommeaux-douche-economiques.php) | 2026-12 | extrait | Un pommeau courant donne 12 à 20 litres par minute, un modèle économe 6 à 8. Le jeu compte 40 % d’eau en moins. |
+| doucheLongue | 100 litres | [ADEME : une douche de 15 minutes peut demander jusqu’à 100 litres](https://agirpourlatransition.ademe.fr/particuliers/conso/astuces-economiser-leau-a-maison-alleger-factures) | 2026-12 | extrait |  |
+| frigo | 346 kWh/an | [ADEME citée par plusieurs guides : réfrigérateur combiné moyen](https://selectra.info/energie/guides/conso/refrigerateur) | 2026-12 | extrait |  |
+| frigoNeuf | 230 kWh/an | [Selectra : réfrigérateur combiné neuf de classe C ou D](https://selectra.info/energie/guides/conso/refrigerateur) | 2026-12 | extrait |  |
+| frigoSobre | 110 kWh/an | [Kelwatt : réfrigérateur combiné neuf de classe A, 108 à 110 kWh par an](https://www.kelwatt.fr/guide/conso/classe-energetique/frigo) | 2026-12 | extrait | L’écart de prix avec un modèle courant (150 €) est une hypothèse du jeu : nous n’avons pas trouvé de source. |
+| piscine | 437 kWh/an | [Ekwateur : bassin de 20 m³](https://ekwateur.fr/blog/ma-consommation-d-energie/consommation-pisicne/) | 2026-12 | extrait | Pompe seulement, sans chauffage de l’eau. Les estimations varient beaucoup selon la pompe. |
 
 ## Règles et habitudes (hors `donnees.ts`)
 
@@ -71,21 +82,22 @@ Le texte de la CRE cite « 7 h à 11 h ou 17 h à 23 h » comme heures à dépla
 - Courbes « dehors » et « nuit » : tirées du profil RES1, pas mesurées. « Présents » vient des week-ends du même profil.
 - Courbe du soleil : calcul de géométrie solaire pour Strasbourg, plein sud, 35°, sans ombre.
 - 80 % du soleil utilisable sert sur le moment ; effet du temps sur la saison ; moral ; force et date des événements. Voir `src/moteur/hypotheses.ts`, `famille.ts` et `src/evenements/index.ts`.
+- Vie de la famille (bébé, ado, télétravail, piscine, frigo…) : ordres de grandeur plausibles, sans mesure. Écart de prix entre deux frigos : 150 €. Panneaux sales : 8 % de moins. Vendeur à la porte : 2 fois le vrai prix.
 - Ballon de 150 litres chez Nora et chez Awa : un peu juste exprès. Avec 200 litres, aucune douche n'est tiède dans le jeu, quelle que soit l'heure (vérifié sur les 48 départs, été et hiver).
 
 ## Ce que la hausse des prix change
 
-100 parties par famille, joueur attentif qui achète deux ou trois fois des panneaux, à partir du 4e tour (moteur du 25 décembre 2026), compte moyen après 20 ans :
+60 parties par famille, compte moyen après 20 ans (moteur du 26 décembre 2026).
 
-| Hausse par an | Nora | Josette | Awa |
-|---|---|---|---|
-| 0 % | + 1 230 € | + 1 725 € | + 1 242 € |
-| 2 % (retenu) | + 3 135 € | + 3 782 € | + 3 273 € |
-| 3 % | + 4 276 € | + 5 015 € | + 4 530 € |
+| Hausse par an | Nora, attentif | Josette, attentif | Awa, attentif | Petit kit seul (Nora, Josette, Awa) |
+|---|---|---|---|---|
+| 0 % | + 3 537 € | + 2 348 € | + 2 064 € | + 3 670 €, + 2 035 €, + 2 262 € |
+| 2 % (retenu) | + 6 048 € | + 4 629 € | + 4 315 € | + 5 068 €, + 3 021 €, + 3 338 € |
+| 3 % | + 7 550 € | + 5 998 € | + 5 669 € | + 5 908 €, + 3 649 €, + 3 986 € |
 
-Petit kit seul, sans hausse : + 1 795 €, + 2 068 €, + 1 806 €. Il bat alors les panneaux posés.
+La page dit « environ 2 400 € plus bas », mais toujours dans le vert. À refaire si l'équilibre du jeu change.
 
-La page dit « environ 2 000 € plus bas », mais toujours dans le vert. À refaire si l'équilibre du jeu change.
+Deux panneaux posés à 2 000 € : 10 à 12 ans dans le jeu, 12 à 17 ans après le petit kit (pannes non comptées) ; 18 ou 19 ans avec le calcul de l'atelier, onduleur compris.
 
 ## Reste à vérifier
 

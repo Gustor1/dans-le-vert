@@ -1,4 +1,4 @@
-import { FOYERS } from '../moteur/foyers';
+import { FOYERS, soucheDe } from '../moteur/foyers';
 import type { Etat } from '../moteur/types';
 
 /** Toujours l'adresse publique, même si on joue sur une version d'essai. */
@@ -24,7 +24,7 @@ export function lireResultat(etat: Etat): Resultat {
   const mention = !vert
     ? etat.anneeVert === null ? 'encore dans le rouge' : 'retour dans le rouge'
     : etat.anneeVert === null ? 'dans le vert' : `dans le vert en année ${etat.anneeVert}`;
-  return { score, scoreEcrit: `${signe}${chiffres}\u00a0€`, annees: etat.historique.at(-1)?.annee ?? 0, vert, mention, chez: FOYERS[etat.foyer].nom };
+  return { score, scoreEcrit: `${signe}${chiffres}\u00a0€`, annees: etat.historique.at(-1)?.annee ?? 0, vert, mention, chez: FOYERS[soucheDe(etat.foyer)].nom };
 }
 
 export function textePartage(etat: Etat, adresse = ADRESSE): string {

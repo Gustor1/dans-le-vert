@@ -1,15 +1,15 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
-  FOYERS, LISTE_FOYERS, NB_TOURS, TOUR_INVESTIR, choixParDefaut, confort, empechement, jouer, nouvellePartie, penible, saisonDuTour,
-  type Choix, type Etat, type FoyerId, type Meteo, type Saison,
+  foyerDe, LISTE_FOYERS, NB_TOURS, TOUR_INVESTIR, choixParDefaut, confort, empechement, jouer, nouvellePartie, penible, saisonDuTour,
+  type Achat, type Choix, type Etat, type FoyerId, type Meteo, type Saison,
 } from '../src/moteur/index';
 import { meteoDuTour } from '../src/moteur/alea';
 import { bonneStrategie, decisionsCles } from '../src/strategies/index';
 import { apercu, heuresUtiles } from '../src/strategies/apercu';
 import { meilleurReglage, planDuFoyer, probabilitesMeteo } from '../src/strategies/bonne';
 import { comparer } from '../src/strategies/comparaison';
-import { prixHumain } from '../src/strategies/decisions';
-import { APPAREILS, HEURES, assainir, hasard, jouerPartie, peutAcheter } from '../src/strategies/partie';
+import { peserDecisions, prixHumain } from '../src/strategies/decisions';
+import { APPAREILS, HEURES, assainir, hasard, jouerPartie, optionParDefaut, peutAcheter } from '../src/strategies/partie';
 import { panneauxPuisBatteries, reglageAttentif, STRATEGIES } from '../src/strategies/politiques';
 
 vi.setConfig({ testTimeout: 60000 });
@@ -66,7 +66,7 @@ describe.each(IDS)('équilibre du jeu : %s', (foyer) => {
     const jeu = (attentif: boolean, pilotage: boolean) => () => {
       const file: ('panneau' | 'pilotage')[] = pilotage ? ['panneau', 'panneau', 'pilotage'] : ['panneau', 'panneau'];
       return (e: Etat): Choix => ({
-        ...(attentif ? reglageAttentif(e) : choixParDefaut(e)), achat: file[0] && peutAcheter(e, file[0]) ? file.shift()! : null,
+        ...(attentif ? reglageAttentif(e) : choixParDefaut(e)), achats: file[0] && peutAcheter(e, file[0]) ? [file.shift()!] : [],
       });
     };
     const [distrait, distraitPilote, attentif, attentifPilote] = comparer(8, [
@@ -91,11 +91,11 @@ describe('réglages', () => {
       while (etat.tour < NB_TOURS) {
         const c = assainir(etat, {
           appareils: { machine: parmi(HEURES), ballon: parmi(HEURES), voiture: parmi(HEURES) }, batterie: parmi(['garder', 'vendre'] as const),
-          achat: parmi([null, null, 'panneau', 'batterie'] as const), evenement: etat.evenement ? parmi(etat.evenement.options).id : null,
+          achats: parmi<Achat[]>([[], [], ['panneau'], ['batterie'], ['kit', 'visite']]), evenement: etat.evenement ? parmi(etat.evenement.options).id : null,
         });
         const meteo: Meteo = meteoDuTour(graine, etat.tour, saisonDuTour(etat.tour), etat.evenement?.type ?? null).reelle;
         const r = jouer(etat, c, { phrase: false });
-        expect(apercu(etat, c.achat, c.evenement, { [meteo]: 1 }).gain(c.appareils, c.batterie)).toBeCloseTo(r.bilan.gain, 6);
+        expect(apercu(etat, c.achats, c.evenement, { [meteo]: 1 }).gain(c.appareils, c.batterie)).toBeCloseTo(r.bilan.gain, 6);
         etat = r.etat;
       }
     }
@@ -117,7 +117,7 @@ describe('réglages', () => {
     for (const foyer of IDS) for (const tour of [0, 1, 12, 13]) for (const puissance of [0.5, 2.5, 4.5]) {
       const etat = { ...nouvellePartie(3, foyer), tour, puissance, voiture: tour > 9 };
       const poids = probabilitesMeteo(etat), saison = saisonDuTour(tour);
-      const vue = apercu(etat, null, null, poids);
+      const vue = apercu(etat, [], null, poids);
       const court = meilleurReglage(etat, null, null, poids);
       const permis = (a: (typeof APPAREILS)[number]) =>
         HEURES.filter((h) => Number.isInteger(h) && !penible(foyer, a, saison, h) && !empechement({ foyer, moral: 0 }, a, saison, h));
@@ -138,9 +138,9 @@ describe('bonneStrategie', () => {
       expect(choix).toHaveLength(NB_TOURS);
       let etat = nouvellePartie(7, foyer);
       expect(comptes[0]).toBe(etat.compte);
-      expect(choix.findIndex((c) => c.achat)).toBeGreaterThanOrEqual(TOUR_INVESTIR);
+      expect(choix.findIndex((c) => c.achats.length)).toBeGreaterThanOrEqual(TOUR_INVESTIR);
       choix.forEach((c, i) => {
-        for (const a of APPAREILS) if (a !== 'voiture' || etat.voiture) expect(penible(foyer, a, saisonDuTour(i), c.appareils[a])).toBe(false);
+        for (const a of APPAREILS) if (a !== 'voiture' || etat.voiture) expect(penible(etat.foyer, a, saisonDuTour(i), c.appareils[a])).toBe(false);
         etat = jouer(etat, c, { phrase: false }).etat;
         expect(etat.compte).toBeCloseTo(comptes[i + 1]!, 6);
       });
@@ -178,7 +178,7 @@ describe('bonneStrategie', () => {
 
 describe('decisionsCles', () => {
   /** Jamais une heure pénible ou impossible conseillée ; et si quelqu'un y perd, le texte le dit. */
-  function verifierConseil(foyer: FoyerId, titre: string, texte: string): void {
+  function verifierConseil(foyer: FoyerId, titre: string, texte: string, vecus: FoyerId[]): void {
     const m = /à (minuit|(\d+)\u00a0h(\u00a030)?)( plutôt qu'à (minuit|(\d+)\u00a0h(\u00a030)?))?/.exec(texte)!;
     const heure = m[1] === 'minuit' ? 0 : Number(m[2]) + (m[3] ? 0.5 : 0);
     const autre = m[5] === undefined ? null : m[5] === 'minuit' ? 0 : Number(m[6]) + (m[7] ? 0.5 : 0);
@@ -186,12 +186,13 @@ describe('decisionsCles', () => {
     const saison: Saison = titre.includes('été') ? 'ete' : 'hiver';
     const conseil = texte.includes("t'aurait rapporté");
     if (conseil) {
-      expect(penible(foyer, a, saison, heure), texte).toBe(false);
+      expect(vecus.some((f) => !penible(f, a, saison, heure)), texte).toBe(true);
       expect(empechement({ foyer, moral: 0 }, a, saison, heure), texte).toBeNull();
     }
-    const prix = prixHumain(foyer, a, saison, heure);
-    const moinsBien = autre === null || confort(foyer, a, saison, heure) < confort(foyer, a, saison, autre);
-    if (prix && (moinsBien || !conseil)) expect(texte).toContain(prix);
+    // La famille change en 20 ans : ce qui gêne quelqu'un du début à la fin doit être dit.
+    const prix = vecus.map((f) => prixHumain(f, a, saison, heure));
+    const moinsBien = autre === null || vecus.every((f) => confort(f, a, saison, heure) < confort(f, a, saison, autre));
+    if (prix.every((x) => x) && (moinsBien || !conseil)) expect(texte).toMatch(/Mais (le bruit réveille|l'eau est)/);
   }
 
   it('rend 2 décisions lisibles pour chaque façon de jouer, dans chaque famille', () => {
@@ -210,7 +211,7 @@ describe('decisionsCles', () => {
         if (/^(Lancer|Recharger)/.test(x.texte)) {
           heures++;
           expect(x.texte).toMatch(/à (\d+\u00a0h|minuit)/);
-          verifierConseil(foyer, x.titre, x.texte);
+          verifierConseil(foyer, x.titre, x.texte, [...new Set(historique.map((b) => b.foyer))]);
         }
       }
       expect(d[0]!.titre).not.toBe(d[1]!.titre);
@@ -224,17 +225,17 @@ describe('decisionsCles', () => {
     for (const foyer of IDS) for (const saison of SAISONS) for (const h of HEURES) for (const a of APPAREILS) {
       const p = prixHumain(foyer, a, saison, h);
       if (penible(foyer, a, saison, h)) expect(p).not.toBeNull();
-      if (p) expect(FOYERS[foyer].gens.some((x) => p.includes(x))).toBe(true);
+      if (p) expect(foyerDe(foyer).gens.some((x) => p.includes(x))).toBe(true);
     }
   });
 
   it('accuse l\'achat raté, avec le même effet que la partie rejouée sans lui', () => {
-    // Trois batteries pour un seul panneau : elles restent presque vides.
+    // Huit kWh de batterie pour un seul panneau : ils restent presque vides.
     let vus = 0;
-    for (const foyer of IDS) {
-      const partie = (sauf: number) => jouerPartie(5, (e) => ({ ...choixParDefaut(e), achat: [3, 6, 10].includes(e.tour) && e.tour !== sauf ? 'batterie' : null }), foyer);
+    for (const foyer of IDS) for (const graine of [1, 3, 5]) {
+      const partie = (sauf: number) => jouerPartie(graine, (e) => ({ ...choixParDefaut(e), achats: [3, 6].includes(e.tour) && e.tour !== sauf ? ['batterie', 'batterie'] : [] }), foyer);
       const avec = partie(-1), sans = partie(3);
-      const d = decisionsCles(avec.historique, 5, foyer).find((x) => x.tour === 3);
+      const d = decisionsCles(avec.historique, graine, foyer).find((x) => x.tour === 3 && x.titre.startsWith('Ta batterie, année'));
       if (!d) continue; // d'autres décisions ont compté plus
       vus++;
       expect(d.impact).toBeLessThan(-500);
@@ -245,14 +246,20 @@ describe('decisionsCles', () => {
   });
 
   it('rejoue juste : l\'impact d\'une heure est la vraie différence entre les deux parties', () => {
-    const partie = (h: number) => jouerPartie(4, (e) => {
-      const c = choixParDefaut(e);
-      return { ...c, appareils: { ...c.appareils, machine: e.tour % 2 === 0 ? h : 18 } };
-    });
-    const joue = partie(18);
-    const d = decisionsCles(joue.historique, 4).find((x) => x.titre === "Ta machine, l'été")!;
-    const m = /à (\d+)\u00a0h(\u00a030)? plutôt qu'à 18\u00a0h/.exec(d.texte)!;
-    expect(Math.abs(d.impact - (joue.etat.compte - partie(Number(m[1]) + (m[2] ? 0.5 : 0)).etat.compte))).toBeLessThan(1);
-    expect(d.impact).toBeLessThan(0);
+    let vus = 0;
+    for (const foyer of IDS) for (const graine of [1, 2, 3]) {
+      const partie = (h: number) => jouerPartie(graine, (e) => {
+        const c = choixParDefaut(e);
+        return { ...c, appareils: { ...c.appareils, ballon: e.tour % 2 === 0 ? h : 18 }, evenement: optionParDefaut(e) };
+      }, foyer);
+      const joue = partie(18);
+      const d = peserDecisions(joue.historique, graine, foyer).candidates.find((x) => x.titre === "Ton chauffe-eau, l'été" && x.texte.includes("plutôt qu'à 18\u00a0h"));
+      if (!d) continue; // d'autres décisions ont compté plus
+      vus++;
+      const m = /à (?:minuit|(\d+)\u00a0h(\u00a030)?) plutôt qu'à 18\u00a0h/.exec(d.texte)!;
+      expect(Math.abs(d.impact - (joue.etat.compte - partie(Number(m[1] ?? 0) + (m[2] ? 0.5 : 0)).etat.compte))).toBeLessThan(1);
+      expect(d.impact).toBeLessThan(0);
+    }
+    expect(vus).toBeGreaterThan(0);
   });
 });

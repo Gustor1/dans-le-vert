@@ -1,24 +1,30 @@
 // Enchaîne les écrans : titre, matin, journée, soir, fin. Aucun calcul d'énergie ici.
-import { ARRETS, FOYERS, LISTE_FOYERS, NB_TOURS, TOUR_INVESTIR, accepter, anneeDuTour, choixParDefaut, coutsAppareil, jouer, nouvellePartie, offres, rentabilite, saisonDuTour } from '../moteur';
-import type { Achat, Appareil, Bilan, Choix, Etat, FluxPeriode, FoyerId, ModeBatterie } from '../moteur/types';
+import { ARRETS, FOYERS, foyerDe, LISTE_FOYERS, NB_TOURS, TOUR_INVESTIR, accepter, anneeDuTour, choixParDefaut, coutsAppareil, jouer, nouvellePartie, preparer, saisonDuTour, soucheDe } from '../moteur';
+import type { Appareil, Bilan, Choix, Etat, FluxPeriode, FoyerId, ModeBatterie } from '../moteur/types';
+import { suiteEvenement } from '../evenements';
 import { creerScene } from '../scene';
 import { sons } from '../son';
 import { creerCompteur } from './compteur';
 import { creerFamille } from './famille';
+import { creerMaison } from './maison';
 import { cetteSaison, deA, eurosSignes, gainAffiche, kwh, nomSaison } from './format';
-import { calendrier, panneauAchats, panneauAvance, panneauEvenement, panneauFoyers, panneauJournee, panneauMatin, panneauSoir, panneauTitre, type ReglagesMatin } from './panneaux';
+import { calendrier, panneauAvance, panneauEvenement, panneauFoyers, panneauJournee, panneauMatin, panneauSoir, panneauTitre, type ReglagesMatin } from './panneaux';
 import { pictos } from './pictos';
 import { creerRuban } from './ruban';
 import { ecrirePartie, lirePartie, oublierPartie } from './sauvegarde';
 
 const DUREE_JOURNEE = 4000;
 /** Temps d'une saison quand les années défilent ; plus vite pour la dernière ligne droite. */
-const SAISON_MS = 420, SAISON_FIN_MS = 230;
+/** Le temps de lire ce que la réponse a changé. */
+const LECTURE_MS = 3600;
+const SAISON_MS = 600, SAISON_FIN_MS = 230;
 /** Arrêts où l'on commence par la question de l'achat, sans nouveauté à découvrir. */
 const ARRETS_ACHAT: readonly number[] = [3, 6, 20];
+/** Surprises qui reviennent : la même réponse que la dernière fois. Tout le reste mérite une vraie décision. */
+const REVIENNENT: readonly string[] = ['canicule', 'hiver-gris', 'hausse-prix', 'salissure'];
 /** Une nouveauté par tour. La voiture, elle, arrive quand le moteur le décide. */
 const TOUR_BALLON = 1, TOUR_BATTERIE = 2;
-type Phase = 'titre' | 'foyer' | 'evenement' | 'matin' | 'achats' | 'journee' | 'soir' | 'avance';
+type Phase = 'titre' | 'foyer' | 'evenement' | 'matin' | 'journee' | 'soir' | 'avance';
 
 export function lancerJeu(racine: HTMLElement): void {
   racine.innerHTML = `
@@ -53,6 +59,8 @@ export function lancerJeu(racine: HTMLElement): void {
   let resume: string | null = null;
   /** le joueur a déjà vu la page des achats à cet arrêt */
   let achatsVus = false;
+  /** le joueur a demandé une pause pendant que les années défilent */
+  let pause = false;
   /** après la réponse à un événement : le matin, ou la suite des années */
   let suite: () => void = matin;
 
@@ -112,7 +120,7 @@ export function lancerJeu(racine: HTMLElement): void {
     return {
       appareils: accepter(etat, appareils),
       batterie: anDernier && etat.tour - 2 >= TOUR_BATTERIE ? anDernier.batterie : dernier.batterie,
-      achat: null, evenement: null,
+      achats: [], evenement: null,
     };
   }
   function choisirFoyer(): void {
@@ -134,14 +142,14 @@ export function lancerJeu(racine: HTMLElement): void {
       return;
     }
     if (ARRETS_ACHAT.includes(etat.tour) && !achatsVus) return investir();
-    const offre = offres(etat).find((o) => o.achat === choix.achat) ?? null;
-    const r = reglages();
-    afficher('matin', panneauMatin(etat, choix, r, offre));
+    const { etat: vu, depense } = preparer(etat, choix);
+    const r = reglages(vu);
+    afficher('matin', panneauMatin(vu, choix, r, depense - (etat.evenement?.options.find((o) => o.id === choix.evenement)?.cout ?? 0)));
     const place = corps.querySelector<HTMLElement>('.ruban-place');
     if (place) creerRuban(place, {
-      etat, saison: saisonDuTour(etat.tour), appareils: r.appareils, heures: choix.appareils,
+      etat: vu, saison: saisonDuTour(etat.tour), appareils: r.appareils, heures: choix.appareils,
       touche: etat.tour === 0 ? null : voitureNouvelle() ? 'voiture' : etat.tour === TOUR_BALLON ? 'ballon' : etat.tour >= TOUR_INVESTIR ? 'pire' : (touche ?? 'machine'),
-      couts: (a, heures) => coutsAppareil(etat, heures, a, choix.batterie),
+      couts: (a, heures) => coutsAppareil(vu, heures, a, choix.batterie),
       bouger: (a, h) => {
         touche = a;
         choix = { ...choix, appareils: { ...choix.appareils, [a]: h } };
@@ -154,49 +162,55 @@ export function lancerJeu(racine: HTMLElement): void {
     });
     reaction = reagir();
   }
+  /** L'état du matériel et les achats, par-dessus le matin. */
   function investir(): void {
     achatsVus = true;
-    const intro = etat.tour === TOUR_INVESTIR ? 'Un achat coûte tout de suite, puis rapporte chaque année.'
-      : etat.tour === ARRETS.at(-1) ? 'Dernière occasion d\'acheter.' : (resume ?? 'Un seul achat à la fois.');
-    afficher('achats', panneauAchats(etat, offres(etat), choix.achat, (a) => rentabilite(etat, choix, a), intro));
-    reagir();
+    const intro = etat.tour === TOUR_INVESTIR ? 'Un achat coûte tout de suite, puis rapporte chaque année. Tu peux revenir ici quand tu veux.'
+      : etat.tour === ARRETS.at(-1) ? 'Il reste 10 ans : après, un gros achat aura du mal à se rembourser.' : (resume ?? 'Agrandis, remplace, entretiens. Ou garde ton argent.');
+    couche((hote, fermer) => creerMaison(hote, {
+      etat, choix, intro,
+      changer: (achats) => { choix = { ...choix, achats }; sons.jouer('clic'); },
+      fermer: () => { fermer(); matin(); },
+    }));
   }
   let reaction = '';
   /** La famille réagit aux choix du matin, avant même de lancer la journée. */
   function reagir(a: Appareil | null = null): string {
+    const vu = preparer(etat, choix).etat;
     return famille.montrer({
-      etat, heures: choix.appareils, appareils: etat.pilotage ? [] : reglages().appareils,
+      etat: vu, heures: choix.appareils, appareils: vu.pilotage ? [] : reglages(vu).appareils,
       evenement: choix.evenement, saison: saisonDuTour(etat.tour), touche: a,
     });
   }
 
-  function reglages(): ReglagesMatin {
+  function reglages(vu: Etat = etat): ReglagesMatin {
     const { tour } = etat;
     return {
       appareils: tour < TOUR_BALLON ? ['machine'] : etat.voiture ? ['machine', 'ballon', 'voiture'] : ['machine', 'ballon'],
       batterie: tour >= TOUR_BATTERIE,
       investir: tour >= TOUR_INVESTIR,
-      automatique: etat.pilotage,
+      automatique: vu.pilotage,
       bulle: bulle(),
     };
   }
   function bulle(): string | null {
-    const f = FOYERS[etat.foyer];
+    const f = foyerDe(etat.foyer);
     switch (etat.tour) {
       case 0: return `Laver coûte plus ou moins cher selon l'heure : vert, pas cher ; rouge, cher. Mais la nuit, la machine réveille ${f.sommeil[0]!.qui}.`;
       case TOUR_BALLON: return JSON.stringify(f.heuresCreuses.ete) === JSON.stringify(f.heuresCreuses.hiver)
         ? 'Voici le chauffe-eau. Les gouttes sont les douches : garde-les chaudes.'
         : 'Les heures creuses ont changé de place. Voici le chauffe-eau : les gouttes sont les douches, garde-les chaudes.';
       case TOUR_BATTERIE: return 'Voici ta petite batterie, pour le soleil en trop.';
-      default: return voitureNouvelle() && !etat.pilotage
+      default: if (etat.evenement?.change && !etat.pilotage) return 'La maison a changé : vérifie qui dort, qui se douche, et règle tes heures.';
+        return voitureNouvelle() && !etat.pilotage
         ? `La voiture électrique est là. ${f.porteParole.voiture} la prend ${f.voitureAbsente.map((p) => deA(p.debut, p.fin)).join(' et ')}.` : ARRETS_ACHAT.includes(etat.tour) ? null : resume;
     }
   }
   const voitureNouvelle = (): boolean => etat.voiture && etat.tour === tourVoiture;
 
   /** Prépare le tour suivant : décor du matin et réglages repris. */
-  function tourSuivant(): void {
-    choix = repris();
+  function tourSuivant(garder = false): void {
+    if (!garder) choix = repris();
     achatsVus = false;
     maison(true); // une voiture a pu arriver
     decor();
@@ -205,6 +219,7 @@ export function lancerJeu(racine: HTMLElement): void {
 
   /** La même réponse que la dernière fois, si cet événement est déjà arrivé. */
   function reponseConnue(): string | null {
+    if (!etat.evenement || !REVIENNENT.includes(etat.evenement.cle)) return null;
     const options = etat.evenement?.options.map((o) => o.id) ?? [];
     return [...choixJoues].reverse().find((c) => c.evenement !== null && options.includes(c.evenement))?.evenement ?? null;
   }
@@ -217,24 +232,26 @@ export function lancerJeu(racine: HTMLElement): void {
   function continuer(): void {
     resume = null;
     debutAvance = { tour: etat.tour, compte: etat.compte };
+    pause = false;
     void avancerLeTemps();
   }
   async function avancerLeTemps(): Promise<void> {
     let vite = false;
     const fin = etat.tour > ARRETS.at(-1)!;
     const ouvrir = (): void => {
-      afficher('avance', panneauAvance(), false);
+      afficher('avance', panneauAvance(true), false);
       corps.querySelector('.cal-gain')!.textContent = gagne();
     };
     const gagne = (): string => `${eurosSignes(Math.round(etat.compte) - Math.round(debutAvance.compte))} depuis l'année ${anneeDuTour(debutAvance.tour)}`;
-    if (etat.tour < NB_TOURS && !ARRETS.includes(etat.tour)) ouvrir();
-    while (etat.tour < NB_TOURS && !ARRETS.includes(etat.tour)) {
+    if (!pause && etat.tour < NB_TOURS && !ARRETS.includes(etat.tour)) ouvrir();
+    while (!pause && etat.tour < NB_TOURS && !ARRETS.includes(etat.tour)) {
       choix = repris();
       if (etat.evenement) {
         const connue = reponseConnue();
         if (connue === null) {
           passer = null;
-          suite = () => void avancerAvecReponse();
+          // la maison n'est plus la même : on repasse par les réglages
+          suite = etat.evenement.change ? () => { tourSuivant(true); matin(); } : () => void avancerAvecReponse();
           sons.jouer('matin');
           maison();
           decor();
@@ -243,11 +260,14 @@ export function lancerJeu(racine: HTMLElement): void {
           return;
         }
         choix = { ...choix, evenement: connue };
+        corps.querySelector('.cal-note')!.textContent = `${etat.evenement.titre} : même réponse que la dernière fois.`;
       }
       vite = await uneSaison(vite, fin ? SAISON_FIN_MS : SAISON_MS, gagne, ouvrir);
     }
+    pause = false;
     passer = null;
     if (etat.tour >= NB_TOURS) {
+      if (cadre.dataset.phase !== 'avance') ouvrir();
       corps.querySelector('.actions')!.innerHTML = '<button type="button" class="plaque" data-action="terminer">Voir mes 20 ans</button>';
       corps.querySelector<HTMLElement>('.plaque')!.focus({ preventScroll: true });
       return;
@@ -258,8 +278,11 @@ export function lancerJeu(racine: HTMLElement): void {
   }
   async function avancerAvecReponse(): Promise<void> {
     const reponse = choix;
-    afficher('avance', panneauAvance(), false);
-    await uneSaison(false, SAISON_MS, () => '', () => undefined, reponse);
+    pause = false;
+    afficher('avance', panneauAvance(etat.tour < NB_TOURS - 1), false);
+    const dit = reponse.evenement ? suiteEvenement(etat, reponse.evenement) : null;
+    if (dit) corps.querySelector('.cal-note')!.textContent = `${dit}.`;
+    await uneSaison(false, dit ? LECTURE_MS : SAISON_MS, () => '', () => undefined, reponse);
     await avancerLeTemps();
   }
   const duree = (tours: number): string => (tours < 2 ? 'Une saison a passé' : tours < 4 ? 'Un an a passé' : `${Math.floor(tours / 2)} ans ont passé`);
@@ -272,9 +295,9 @@ export function lancerJeu(racine: HTMLElement): void {
     corps.querySelector('.cal-saison')!.textContent = saison;
     choixJoues.push(voulu);
     avancer(r.etat);
-    ecrirePartie({ foyer: etat.foyer, graine: etat.graine, choix: choixJoues });
+    ecrirePartie({ foyer: soucheDe(etat.foyer), graine: etat.graine, choix: choixJoues });
     corps.querySelector('.cal-gain')!.textContent = gagne();
-    void compteur.animer(etat.compte, vite ? 200 : ms);
+    void compteur.animer(etat.compte, vite ? 200 : Math.min(ms, 1200));
     if (r.bilan.passageAuVert) {
       annonce.textContent = `Année ${r.bilan.annee} : ton compte passe dans le vert !`;
       corps.querySelector('.cal-gain')!.textContent = 'Tout est remboursé !';
@@ -300,14 +323,14 @@ export function lancerJeu(racine: HTMLElement): void {
   async function journee(): Promise<void> {
     const voitureAvant = etat.voiture;
     const avant = etat;
-    const regles = reglages().appareils;
+    const regles = reglages(preparer(etat, choix).etat).appareils;
     const { etat: apres, bilan } = jouer(etat, choix);
     choixJoues.push(choix);
     avancer(apres);
-    ecrirePartie({ foyer: etat.foyer, graine: etat.graine, choix: choixJoues });
+    ecrirePartie({ foyer: soucheDe(etat.foyer), graine: etat.graine, choix: choixJoues });
 
     afficher('journee', panneauJournee(bilan), false);
-    if (bilan.choix.achat) {
+    if (bilan.choix.achats.length || etat.panneaux !== avant.panneaux) {
       scene.reglerMaison({ panneaux: etat.panneaux, batterie: etat.batterieNeuve, pilotage: etat.pilotage, voiture: voitureAvant }, true);
       sons.jouer('achat');
     } else {
@@ -352,7 +375,7 @@ export function lancerJeu(racine: HTMLElement): void {
   function soir(b: Bilan, avant: Etat, regles: Appareil[]): void {
     afficher('soir', panneauSoir(b, { bouton: ARRETS.includes(etat.tour) ? 'Saison suivante' : 'Avancer dans le temps' }));
     const dit = famille.montrer({
-      etat: avant, heures: b.heures, appareils: etat.pilotage ? [] : regles,
+      etat: preparer(avant, b.choix).etat, heures: b.heures, appareils: etat.pilotage ? [] : regles,
       evenement: b.choix.evenement, saison: b.saison, obtenu: b.moralApres, vert: b.passageAuVert, bilan: b,
     });
     annonce.textContent = `${eurosSignes(gainAffiche(b))} ${cetteSaison(b.saison)}. Ton compte est à ${eurosSignes(b.compteApres)}, ${b.compteApres < 0 ? 'dans le rouge' : 'dans le vert'}. ${b.phrase} ${dit}`;
@@ -365,20 +388,20 @@ export function lancerJeu(racine: HTMLElement): void {
   }
 
   async function terminer(): Promise<void> {
-    const finale = etat;
+    const finale = etat, souche = soucheDe(etat.foyer);
     const [{ creerEcranFin, ecranAttente }, { bonneStrategie, comparerScenarios, decisionsCles }, { partagerResultat, preparerPartage }] =
       await Promise.all([import('../fin'), import('../strategies'), import('../partage')]);
     ouvrirPlein(() => undefined);
     await ecranAttente(plein);
-    const bonne = bonneStrategie(finale.graine, finale.foyer).comptes;
-    const decisions = decisionsCles(finale.historique, finale.graine, finale.foyer);
-    const scenarios = comparerScenarios(finale.graine, finale.foyer);
+    const bonne = bonneStrategie(finale.graine, souche).comptes;
+    const decisions = decisionsCles(finale.historique, finale.graine, souche);
+    const scenarios = comparerScenarios(finale.graine, souche);
     void preparerPartage(finale);
     creerEcranFin(plein, {
       etat: finale, bonne, decisions, scenarios,
       rejouer: () => { oublierPartie(); fermerPlein(); choisirFoyer(); },
       partager: () => partagerResultat(finale),
-      atelier: () => void atelier(finale.foyer),
+      atelier: () => void atelier(souche),
     });
   }
 
@@ -441,8 +464,8 @@ export function lancerJeu(racine: HTMLElement): void {
     installation: () => void installation(),
     lancer: () => void journee(),
     passer: () => passer?.(),
+    pause: () => { pause = true; passer?.(); },
     investir,
-    'valider-achat': matin,
     reponse: (b) => { choix = { ...choix, evenement: b.dataset.id ?? null }; suite(); },
     suivant: continuer,
     terminer: () => void terminer(),
@@ -462,7 +485,6 @@ export function lancerJeu(racine: HTMLElement): void {
   corps.addEventListener('change', (ev) => {
     const i = ev.target as HTMLInputElement;
     if (i.name === 'batterie') choix = { ...choix, batterie: i.value as ModeBatterie };
-    else if (i.name === 'achat') choix = { ...choix, achat: (i.value || null) as Achat | null };
     else return;
     sons.jouer('clic');
   });

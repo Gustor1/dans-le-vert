@@ -32,6 +32,8 @@ export const pictos = {
   panneau: svg(`<path d="M11 9h26l7 24H4z" fill="${NU}"/><path d="M20 9l-3 24M28 9l3 24M8.500 17h31M6.500 25h35" stroke="${CI}" stroke-width="1.800"/><path d="M24 33v8M16 42h16"/>`),
   batterie: svg(`<path d="M19 9h10V5H19z" fill="${CR}"/><rect x="12" y="9" width="24" height="34" rx="4" fill="${CR}"/><path d="M16 20h16v19H16z" fill="${SA}" stroke="none"/><path d="M24 15v8M20 19h8" />`),
   pilotage: svg(`<circle cx="24" cy="24" r="18" fill="${CR}"/><path d="M24 12v4M36 24h-4M24 36v-4M12 24h4"/><path d="M24 24l7-8" stroke="${TU}" stroke-width="4"/><circle cx="24" cy="24" r="3" fill="${E}"/>`),
+  visite: svg(`<path d="M34 6a10 10 0 0 0-9 14L8 37a4.500 4.500 0 0 0 6 6l17-17A10 10 0 0 0 42 13l-6 5-5-5z" fill="${CI}"/><path d="M11.500 39.500h.1" stroke-width="4"/>`),
+  onduleur: svg(`<rect x="9" y="7" width="30" height="30" rx="4" fill="${CR}"/><path d="M14 13h20v11H14z" fill="${NU}"/><path d="M16.500 18.500q3-5 7.500 0t7.500 0" stroke="${SO}"/><path d="M16 30h.1M23 30h9M17 37v6M31 37v6"/>`),
   rien: svg(`<path d="M8 20h32v20H8z" fill="${RO}"/><path d="M8 20l6-9h20l6 9M20 29h8" />`),
   alerte: svg(`<path d="M24 6 44 41H4z" fill="${SO}"/><path d="M24 19v10M24 35v.1" stroke-width="4"/>`),
   sonCoupe: svg(`<path d="M8 19h8l10-9v28l-10-9H8z" fill="${CR}"/><path d="M33 19l10 10M43 19 33 29"/>`),

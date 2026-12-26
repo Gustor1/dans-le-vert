@@ -1,6 +1,6 @@
 // Les panneaux du bas : du HTML seulement. La logique est dans jeu.ts, le ruban de la journée dans ruban.ts.
-import type { Achat, Appareil, Bilan, Choix, Etat, Evenement, FoyerId, ModeBatterie, OffreAchat, Saison, TotauxEnergie } from '../moteur/types';
-import { LISTE_FOYERS, NB_TOURS, anneeDuTour, saisonDuTour, type Rentabilite } from '../moteur';
+import type { Appareil, Bilan, Choix, Etat, Evenement, FoyerId, ModeBatterie, Saison, TotauxEnergie } from '../moteur/types';
+import { LISTE_FOYERS, anneeDuTour, saisonDuTour } from '../moteur';
 import { FORMES_FLUX } from '../scene';
 import { portrait } from './famille';
 import { cetteSaison, euros, eurosSignes, gainAffiche, kwh, meteoReelle, moisSaison, nomSaison, phraseMeteo, txt } from './format';
@@ -10,7 +10,6 @@ const BATTERIE: { id: ModeBatterie; nom: string }[] = [
   { id: 'garder', nom: 'Stocker pour ce soir' },
   { id: 'vendre', nom: 'Vendre le surplus' },
 ];
-const NOMS_ACHATS: Record<Achat, string> = { kit: 'Petit kit', panneau: 'Panneaux', batterie: 'Batterie', pilotage: 'Pilotage' };
 
 export function panneauTitre(o: { reprise: string | null }): string {
   return `
@@ -43,7 +42,7 @@ export function panneauFoyers(): string {
 
 export interface ReglagesMatin { appareils: Appareil[]; batterie: boolean; investir: boolean; bulle: string | null; automatique: boolean }
 
-export function panneauMatin(etat: Etat, choix: Choix, r: ReglagesMatin, offre: OffreAchat | null): string {
+export function panneauMatin(etat: Etat, choix: Choix, r: ReglagesMatin, depense: number): string {
   return `
     <header class="enseigne">
       ${pictos[etat.prevision.meteo]}
@@ -66,51 +65,18 @@ export function panneauMatin(etat: Etat, choix: Choix, r: ReglagesMatin, offre: 
     </div>` : ''}
     <div class="actions">
       ${r.investir ? `
-      <button type="button" class="plaque plaque-seconde" data-action="investir">${offre
-        ? `<span>${NOMS_ACHATS[offre.achat]}</span><small>${eurosSignes(-offre.cout)}</small>`
-        : `<span>Investir</span><small>rien de choisi</small>`}</button>` : ''}
+      <button type="button" class="plaque plaque-seconde" data-action="investir"><span>Ma maison</span><small>${choix.achats.length ? `${choix.achats.length} achat${choix.achats.length > 1 ? 's' : ''}, ${eurosSignes(-depense)}` : 'rien de choisi'}</small></button>` : ''}
       <button type="button" class="plaque" data-action="lancer">Lancer la journée</button>
     </div>`;
 }
 
-/** « Rapporte 101 € par an, remboursé en 3 ans ». C'est la question que tout le monde se pose. */
-function retour(r: Rentabilite, etat: Etat): string {
-  const reste = Math.ceil((NB_TOURS - etat.tour) / 2);
-  if (r.parAn < 1) return '<b class="non">Ne te rapporterait rien</b> pour l\'instant.';
-  const an = `Rapporte ${euros(r.parAn)} par an.`;
-  if (r.ans === null) return `${an} <b class="non">Jamais remboursé.</b>`;
-  const ans = `${r.ans}\u00a0an${r.ans > 1 ? 's' : ''}`;
-  return r.ans > reste ? `${an} <b class="non">Remboursé en ${ans}, il t'en reste ${reste}.</b>` : `${an} <b class="oui">Remboursé en ${ans}.</b>`;
-}
-
-export function panneauAchats(etat: Etat, liste: OffreAchat[], choisi: Achat | null, rend: (a: Achat) => Rentabilite, intro: string): string {
-  const ligne = (valeur: string, picto: NomPicto, titre: string, detail: string, cout: string, apres: string, possible: boolean, coche: boolean): string => `
-    <label class="offre">
-      <input type="radio" name="achat" value="${valeur}" ${coche ? 'checked' : ''} ${possible ? '' : 'disabled'} />
-      <span class="offre-corps">${pictos[picto]}
-        <span class="offre-texte"><b>${txt(titre)}</b><small>${detail}</small></span>
-        ${cout ? `<span class="offre-prix"><b>${cout}</b><small>${apres}</small></span>` : ''}
-      </span>
-    </label>`;
-  return `
-    <header class="enseigne enseigne-simple"><div>
-      <h2 tabindex="-1">Tu investis ?</h2><p>${txt(intro)}</p>
-    </div></header>
-    <div class="offres" role="radiogroup" aria-label="Investir">
-      ${ligne('', 'rien', 'Rien cette fois', 'Ton compte reste tel quel.', '', '', true, choisi === null)}
-      ${liste.map((o) => ligne(o.achat, o.achat === 'kit' ? 'panneau' : o.achat, o.titre, o.possible ? retour(rend(o.achat), etat) : txt(o.raison ?? o.detail), euros(o.cout),
-        o.possible ? `te remet à ${eurosSignes(etat.compte - o.cout)}` : 'pas possible', o.possible, choisi === o.achat)).join('')}
-    </div>
-    <div class="actions"><button type="button" class="plaque" data-action="valider-achat">C'est décidé</button></div>`;
-}
-
 export function panneauEvenement(etat: Etat, e: Evenement): string {
   return `
-    <header class="enseigne">${pictos.alerte}<div>
+    <header class="enseigne">${e.type === 'vie' ? `<span class="recit-portrait" aria-hidden="true">${portrait(etat.foyer)}</span>` : pictos.alerte}<div>
       <h2 tabindex="-1">${txt(e.titre)}</h2><p>${nomSaison(saisonDuTour(etat.tour))}, année ${anneeDuTour(etat.tour)}</p>
     </div></header>
     <p class="recit">${txt(e.texte)}</p>
-    <div class="offres">
+    <div class="reponses">
       ${e.options.map((o) => `
         <button type="button" class="reponse" data-action="reponse" data-id="${txt(o.id)}">
           <span class="offre-texte"><b>${txt(o.titre)}</b><small>${txt(o.detail)}</small></span>
@@ -162,12 +128,14 @@ function facture(b: Bilan): string {
 }
 
 /** Les années défilent toutes seules, avec les habitudes du joueur. */
-export function panneauAvance(): string {
+export function panneauAvance(pause: boolean): string {
   return `
     <header class="enseigne enseigne-simple"><div><h2 tabindex="-1">Les années passent</h2><p>Tes réglages tournent tout seuls.</p></div></header>
     <p class="calendrier" aria-hidden="true"><span class="cal-an"></span><span class="cal-saison"></span></p>
     <p class="cal-gain" aria-hidden="true"></p>
-    <div class="actions"><button type="button" class="lien" data-action="passer">Toucher l'écran pour passer</button></div>`;
+    <p class="cal-note"></p>
+    <div class="actions">${pause ? '<button type="button" class="plaque plaque-seconde" data-action="pause"><span>Pause</span><small>changer quelque chose</small></button>' : ''}
+      <button type="button" class="lien" data-action="passer">Accélérer</button></div>`;
 }
 export const calendrier = (annee: number, saison: Saison): [string, string] => [`Année ${annee}`, nomSaison(saison)];
 

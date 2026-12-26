@@ -1,6 +1,6 @@
 // Énergie d'une journée type, en kWh, demi-heure par demi-heure. Aucune notion d'argent ici.
 import { DONNEES } from '../donnees';
-import { FOYERS, type Foyer } from './foyers';
+import { foyerDe, type Foyer } from './foyers';
 import { dureeBallon, kwhBallon } from './eau';
 import { dansPlages, NB_PAS, pasDeLHeure, periodeDuPas, PREMIER_PAS } from './horloge';
 import { DUREE_MACHINE, DUREE_VOITURE, JOURS, SIMULTANEITE } from './hypotheses';
@@ -36,7 +36,7 @@ function fixe(foyer: FoyerId, saison: Saison) {
   const cle = foyer + saison;
   let r = bases.get(cle);
   if (!r) {
-    const f = FOYERS[foyer];
+    const f = foyerDe(foyer);
     const somme = f.profil[saison].reduce((s, x) => s + x, 0);
     r = {
       base: Float64Array.from({ length: NB_PAS }, (_, i) => (f.base[saison] * f.profil[saison][i >> 1]!) / somme / 2),
@@ -55,7 +55,7 @@ export function consommationDuJour(foyer: FoyerId, saison: Saison, heures: Heure
   const c = new Float64Array(NB_PAS);
   for (let i = 0; i < NB_PAS; i++) c[i] = base[i]! * (soir[i] ? facteurSoir : 1);
   const poser = (a: Appareil): void => {
-    const { kwh, duree } = appareilDuFoyer(FOYERS[foyer], a, saison);
+    const { kwh, duree } = appareilDuFoyer(foyerDe(foyer), a, saison);
     const n = Math.round(duree * 2), debut = pasDeLHeure(heures[a]);
     for (let k = 0, i = debut; k < n; k++, i = i + 1 === NB_PAS ? 0 : i + 1) c[i]! += kwh / n;
   };

@@ -11,13 +11,21 @@ const PICTO = 24;
 
 /** Pictos de 24 × 24, reconnaissables à leur forme seule. */
 export function picto(a: Achat): string {
-  if (a === 'panneau') {
+  if (a === 'panneau' || a === 'kit') {
     return '<path d="M5.5 4h13L23 18H1z" fill="var(--fin-nuit)" stroke="var(--fin-creme)" stroke-width="3" paint-order="stroke" stroke-linejoin="round"/>'
       + '<path d="M3.4 11h17.2M9.8 4 8.4 18M14.2 4l1.4 14" stroke="var(--fin-soleil)" stroke-width="1.6" fill="none"/><path d="M12 18v4" stroke="var(--fin-encre)" stroke-width="2.4"/>';
   }
   if (a === 'batterie') {
     return '<path d="M9 1.5h6V5h4v17H5V5h4z" fill="var(--fin-sapin)" stroke="var(--fin-creme)" stroke-width="3" paint-order="stroke" stroke-linejoin="round"/>'
       + '<path d="M12 9v8M8 13h8" stroke="var(--fin-creme)" stroke-width="2.4"/>';
+  }
+  if (a === 'thermo') {
+    return '<path d="M6 5q0-3 6-3t6 3v14q0 3-6 3t-6-3z" fill="var(--fin-rose)" stroke="var(--fin-encre)" stroke-width="2"/><path d="M12 7q-5 6-2 9 3 2 4.500-1 1-3-2.500-8z" fill="var(--fin-tuile)"/>';
+  }
+  if (a !== 'pilotage') {
+    // entretien et remplacements : une clé
+    return '<circle cx="12" cy="12" r="10.5" fill="var(--fin-ciel)" stroke="var(--fin-encre)" stroke-width="2"/>'
+      + '<path d="M16.500 6.500a4 4 0 0 0-4.700 5.300l-5 5 1.900 1.900 5-5a4 4 0 0 0 5.200-4.800l-2.500 2-2-2z" fill="var(--fin-encre)"/>';
   }
   return '<circle cx="12" cy="12" r="10.5" fill="var(--fin-soleil)" stroke="var(--fin-encre)" stroke-width="2"/>'
     + '<path d="M12 12 17 6.5" stroke="var(--fin-encre)" stroke-width="2.6" stroke-linecap="round"/><circle cx="12" cy="12" r="2.4" fill="var(--fin-encre)"/>'

@@ -2,11 +2,11 @@ import { describe, expect, it, vi } from 'vitest';
 import { DONNEES } from '../src/donnees';
 import { HYPOTHESES } from '../src/evenements/index';
 import { facteurMeteo, meteoDuTour, mulberry32 } from '../src/moteur/alea';
-import { APPAREILS_REFERENCE, compterEuros, factureReference, fraisVente } from '../src/moteur/economie';
+import { appareilsReference, compterEuros, factureReference, fraisVente } from '../src/moteur/economie';
 import { appareilDuFoyer, consommationDuJour, echangesDuJour, pasCreux, productionDuJour, repartirProduction, simulerJournee, totaliser } from '../src/moteur/energie';
 import { FREQUENCE_EXTREME, JOURS, PROBA_METEO } from '../src/moteur/hypotheses';
 import {
-  FOYERS, LIMITE_DETTE, LISTE_FOYERS, NB_TOURS, PUISSANCE_MAX, SOLEIL, accepter, bruit, choixParDefaut, confort, dansPlages, direHeure,
+  achatRefuse, foyerDe, LIMITE_DETTE, LISTE_FOYERS, NB_TOURS, PUISSANCE_MAX, SOLEIL, accepter, bruit, choixParDefaut, confort, dansPlages, direHeure,
   coutsAppareil, douchesDuJour, empechement, humeur, jouer, nouvellePartie, offres, penible, recouvrement, rentabilite, voitureLa,
   type Appareil, type Bilan, type Choix, type Etat, type Evenement, type FluxPeriode, type FoyerId, type Heure, type ModeBatterie,
   type Saison, type TotauxEnergie,
@@ -27,12 +27,13 @@ const somme = (l: Iterable<number>): number => [...l].reduce((a, b) => a + b, 0)
 /** `pilote` : le pilotage cherche des centaines d'heures par tour, on ne l'achète que là où il compte. */
 function auHasard(etat: Etat, alea: () => number, pilote = false): Choix {
   const possibles = offres(etat).filter((o) => o.possible && (pilote || o.achat !== 'pilotage')).map((o) => o.achat);
-  return {
+  const c: Choix = {
     appareils: accepter(etat, heuresAuHasard(alea)),
     batterie: un(alea, MODES),
-    achat: possibles.length && alea() < 0.3 ? un(alea, possibles) : null,
+    achats: possibles.length && alea() < 0.3 ? [un(alea, possibles)] : [],
     evenement: etat.evenement ? un(alea, etat.evenement.options).id : null,
   };
+  return achatRefuse(etat, c) ? { ...c, achats: [] } : c;
 }
 
 function verifierTotaux(t: TotauxEnergie) {
@@ -73,7 +74,7 @@ function partie(graine: number, choisir: (e: Etat) => Choix, depart = nouvellePa
 function saisonType(o: { foyer?: FoyerId; saison?: Saison; kwc: number; batterie: number; mode?: ModeBatterie; heures?: Partial<Heures>; voiture?: boolean }) {
   const { foyer = 'martin', saison = 'ete', kwc, batterie, mode = 'garder', voiture = false } = o;
   const production = repartirProduction(saison, productionDuJour(saison, kwc, 1));
-  const conso = consommationDuJour(foyer, saison, { ...APPAREILS_REFERENCE[foyer], ...o.heures }, voiture);
+  const conso = consommationDuJour(foyer, saison, { ...appareilsReference(foyer), ...o.heures }, voiture);
   const prix = { plein: DONNEES.prixPlein.valeur, creux: DONNEES.prixCreux.valeur, vente: DONNEES.prixVente.valeur };
   return compterEuros(simulerJournee(production, conso, pasCreux(foyer, saison), batterie, mode), saison, 0, prix).gain;
 }
@@ -170,7 +171,7 @@ describe('énergie', () => {
   });
 
   it('chaque maison consomme comme un vrai foyer sans chauffage électrique, et les Weber moins que les autres', () => {
-    const an = (foyer: FoyerId) => somme(SAISONS.map((s) => JOURS[s] * somme(consommationDuJour(foyer, s, APPAREILS_REFERENCE[foyer], false))));
+    const an = (foyer: FoyerId) => somme(SAISONS.map((s) => JOURS[s] * somme(consommationDuJour(foyer, s, appareilsReference(foyer), false))));
     for (const foyer of IDS) {
       expect(an(foyer), foyer).toBeGreaterThan(DONNEES.consommationAnnuelle.valeur * 0.5);
       expect(an(foyer), foyer).toBeLessThan(DONNEES.consommationAnnuelle.valeur * 1.2);
@@ -181,8 +182,8 @@ describe('énergie', () => {
   it('sans soleil, tout déplacer en heures creuses remplit achatCreux', () => {
     for (const foyer of IDS) for (const saison of SAISONS) {
       const j = (h: Heures) => simulerJournee(repartirProduction(saison, 0), consommationDuJour(foyer, saison, h, true), pasCreux(foyer, saison), 5, 'garder');
-      const creuses = j(APPAREILS_REFERENCE[foyer]), pleines = j({ machine: 18, ballon: 18, voiture: 18 });
-      const gros = somme((['machine', 'ballon', 'voiture'] as const).map((a) => appareilDuFoyer(FOYERS[foyer], a, saison).kwh));
+      const creuses = j(appareilsReference(foyer)), pleines = j({ machine: 18, ballon: 18, voiture: 18 });
+      const gros = somme((['machine', 'ballon', 'voiture'] as const).map((a) => appareilDuFoyer(foyerDe(foyer), a, saison).kwh));
       expect(creuses.achatCreux - pleines.achatCreux).toBeCloseTo(gros, 6);
       expect(pleines.achatPlein - creuses.achatPlein).toBeCloseTo(gros, 6);
     }
@@ -191,7 +192,7 @@ describe('énergie', () => {
   it('« garder » ne sert les heures creuses qu\'avec le reste, « vendre » ne touche pas la batterie', () => {
     for (const foyer of IDS) for (const saison of SAISONS) {
       const creux = pasCreux(foyer, saison);
-      const conso = consommationDuJour(foyer, saison, APPAREILS_REFERENCE[foyer], true);
+      const conso = consommationDuJour(foyer, saison, appareilsReference(foyer), true);
       const production = repartirProduction(saison, 12);
       const plein = (capacite: number) => simulerJournee(production, conso, creux, capacite, 'garder');
       let avant = Infinity;
@@ -307,9 +308,9 @@ describe('partie', () => {
         for (const o of offres(e)) {
           expect(o.possible).toBe(o.raison === null);
           if (o.possible) expect(e.compte - o.cout).toBeGreaterThanOrEqual(LIMITE_DETTE);
-          else { refus++; expect(() => tour(e, { ...choixParDefaut(e), achat: o.achat })).toThrow(/Achat impossible/); }
+          else { refus++; expect(() => tour(e, { ...choixParDefaut(e), achats: [o.achat] })).toThrow(/Achat impossible/); }
         }
-        e = tour(e, { ...choixParDefaut(e), achat: offres(e).find((o) => o.possible)?.achat ?? null }).etat;
+        e = tour(e, { ...choixParDefaut(e), achats: offres(e).filter((o) => o.possible).slice(0, 1).map((o) => o.achat) }).etat;
         expect(e.puissance).toBeLessThanOrEqual(PUISSANCE_MAX);
         expect(e.batterie).toBeLessThanOrEqual(e.batterieNeuve);
         expect(e.panneaux).toBe(e.puissance * 2);
@@ -333,7 +334,7 @@ describe('partie', () => {
       const e = { ...nouvellePartie(1, foyer), voiture: true, tour: saison === 'ete' ? 12 : 13 };
       for (const h of HEURES) {
         const appareils = { ...choixParDefaut(e).appareils, voiture: h };
-        const la = recouvrement(h, 2, FOYERS[foyer].voitureAbsente) === 0;
+        const la = recouvrement(h, 2, foyerDe(foyer).voitureAbsente) === 0;
         expect(voitureLa(foyer, h)).toBe(la);
         if (la) tour(e, { ...choixParDefaut(e), appareils });
         else expect(() => tour(e, { ...choixParDefaut(e), appareils })).toThrow(/voiture n'est pas là/);
@@ -341,7 +342,7 @@ describe('partie', () => {
       }
       // Avant l'année 6, il n'y a pas de voiture : son heure ne bloque rien.
       const tot = nouvellePartie(1, foyer);
-      expect(() => tour(tot, { ...choixParDefaut(tot), appareils: { ...choixParDefaut(tot).appareils, voiture: FOYERS[foyer].voitureAbsente[0]!.debut } })).not.toThrow();
+      expect(() => tour(tot, { ...choixParDefaut(tot), appareils: { ...choixParDefaut(tot).appareils, voiture: foyerDe(foyer).voitureAbsente[0]!.debut } })).not.toThrow();
     }
   });
 
@@ -368,7 +369,7 @@ describe('partie', () => {
 describe('événements', () => {
   const option = (id: string, cout = 0) => ({ id, titre: id, detail: '', cout });
   const avec = (type: Evenement['type'], options: Evenement['options'], plus: Partial<Etat> = {}): Etat =>
-    ({ ...nouvellePartie(21), evenement: { type, titre: type, texte: '', options }, ...plus });
+    ({ ...nouvellePartie(21), evenement: { type, cle: type, change: false, titre: type, texte: '', options }, ...plus });
   const prendre = (e: Etat, id: string) => tour(e, { ...choixParDefaut(e), evenement: id });
 
   it('consommer plus le soir ne fait jamais gagner d\'argent', () => {
@@ -399,6 +400,56 @@ describe('événements', () => {
     expect(neuve.etat.compte).toBeLessThan(LIMITE_DETTE);
     expect(neuve.etat.batterie).toBeGreaterThan(0.95);
     expect(prendre(e, 'batterie-menager').etat.batterie).toBeLessThan(0.6 * HYPOTHESES.batterieMenagee);
+  });
+});
+
+describe('la famille change, le matériel vieillit', () => {
+  const finies = Array.from({ length: 24 }, (_, g) => {
+    const alea = mulberry32(g + 50);
+    return partie(g, (e) => auHasard(e, alea), nouvellePartie(g, IDS[g % 3]));
+  });
+  const foyers = [...new Set(finies.flatMap((p) => p.bilans.flatMap((b) => [b.foyer, b.temoin])))];
+
+  it('dans tous les foyers rencontrés, l\'énergie s\'équilibre et il reste des heures vivables', () => {
+    expect(foyers.length).toBeGreaterThan(40);
+    for (const foyer of foyers) for (const saison of SAISONS) {
+      const j = simulerJournee(repartirProduction(saison, 9), consommationDuJour(foyer, saison, appareilsReference(foyer), true), pasCreux(foyer, saison), 3, 'garder');
+      verifierTotaux(totaliser(j.flux));
+      verifierFlux(j.flux, 3);
+      for (const a of ['machine', 'ballon', 'voiture'] as const) {
+        expect(HEURES.some((h) => !penible(foyer, a, saison, h) && !empechement({ foyer, moral: 0 }, a, saison, h)), `${foyer} ${a} ${saison}`).toBe(true);
+      }
+    }
+  });
+
+  it('le compte est toujours le départ, plus les gains, moins les dépenses', () => {
+    for (const { etat, bilans } of finies) {
+      expect(etat.compte).toBeCloseTo(bilans[0]!.compteAvant + somme(bilans.map((b) => b.gain - b.depense)), 6);
+    }
+  });
+
+  it('la maison témoin vit les mêmes faits, mais ne fait aucun geste', () => {
+    for (const { bilans } of finies) for (const b of bilans) {
+      if (b.foyer === b.temoin) expect(b.gainGestes).toBeCloseTo(0, 9);
+      expect(b.temoin).not.toMatch(/pommeau|corde|thermo|frigo-sobre/);
+    }
+  });
+
+  it('plusieurs achats d\'un coup : le prix est la somme, et la banque dit non au même moment', () => {
+    const e = { ...nouvellePartie(3), tour: 3 };
+    const { bilan, etat } = tour(e, { ...choixParDefaut(e), achats: ['kit', 'panneau', 'batterie'] });
+    const o = (a: string) => offres(e).find((x) => x.achat === a)!.cout;
+    expect(bilan.depense).toBeCloseTo(o('kit') + o('panneau') + o('batterie'), 6);
+    expect(etat.panneaux).toBe(4);
+    expect(() => tour(e, { ...choixParDefaut(e), achats: Array.from({ length: 8 }, () => 'panneau' as const) })).toThrow(/Achat impossible/);
+  });
+
+  it('l\'onduleur, la batterie et les panneaux remplacés repartent à neuf', () => {
+    const e: Etat = { ...nouvellePartie(3), tour: 24, compte: 3000, batterie: 0.6, interne: { ...nouvellePartie(3).interne, santePanneaux: 0.9 } };
+    const { etat } = tour(e, { ...choixParDefaut(e), achats: ['onduleur', 'batterie-neuve', 'panneaux-neufs'] });
+    expect(etat.onduleurPose).toBe(24);
+    expect(etat.batterie).toBeGreaterThan(0.95);
+    expect(etat.interne.santePanneaux!).toBeGreaterThan(0.99);
   });
 });
 
@@ -458,7 +509,7 @@ describe('leçons du jeu : aucune conclusion réelle inversée', () => {
   it('la même maison sans panneaux paie sa facture entière', () => {
     const prix = { plein: 0.2, creux: 0.15, vente: 0.01 };
     for (const foyer of IDS) for (const saison of SAISONS) {
-      const j = simulerJournee(repartirProduction(saison, 0), consommationDuJour(foyer, saison, APPAREILS_REFERENCE[foyer], true), pasCreux(foyer, saison), 0, 'garder');
+      const j = simulerJournee(repartirProduction(saison, 0), consommationDuJour(foyer, saison, appareilsReference(foyer), true), pasCreux(foyer, saison), 0, 'garder');
       const e = compterEuros(j, saison, factureReference(foyer, saison, true, prix), prix);
       expect(e.gain).toBeCloseTo(-fraisVente(saison), 6);
     }
@@ -474,22 +525,22 @@ describe('l\'eau chaude', () => {
   it('donne une douche à chacun, matin et soir, à toute heure de chauffe', () => {
     for (const foyer of IDS) for (const saison of SAISONS) for (const h of HEURES) {
       const d = douchesDuJour(foyer, saison, h);
-      expect(d.map((x) => x.qui).sort()).toEqual(FOYERS[foyer].eau.map((x) => x.qui).sort());
+      expect(d.map((x) => x.qui).sort()).toEqual(foyerDe(foyer).eau.map((x) => x.qui).sort());
       expect(d.some((x) => x.heure < 12) && d.some((x) => x.heure >= 17)).toBe(true);
     }
   });
 
   it('une seule chauffe la nuit donne de l\'eau chaude à tous, le matin et le soir', () => {
-    for (const foyer of IDS) expect(douchesDuJour(foyer, 'ete', APPAREILS_REFERENCE[foyer].ballon).every((d) => d.eau === 'chaude'), foyer).toBe(true);
+    for (const foyer of IDS) expect(douchesDuJour(foyer, 'ete', appareilsReference(foyer).ballon).every((d) => d.eau === 'chaude'), foyer).toBe(true);
   });
 
   it('s\'épuise dans l\'ordre : après la chauffe, personne n\'a plus chaud que celui d\'avant', () => {
     for (const foyer of IDS) for (const saison of SAISONS) for (const h of HEURES) {
-      const { duree } = appareilDuFoyer(FOYERS[foyer], 'ballon', saison);
+      const { duree } = appareilDuFoyer(foyerDe(foyer), 'ballon', saison);
       const l = depuis(foyer, saison, h);
       if (l.some((d) => (d.heure - h + 24) % 24 <= duree)) continue; // une douche pendant la chauffe : l'eau remonte ensuite
       for (let i = 1; i < l.length; i++) {
-        const litres = (qui: string) => FOYERS[foyer].eau.find((x) => x.qui === qui)!.litres;
+        const litres = (qui: string) => foyerDe(foyer).eau.find((x) => x.qui === qui)!.litres;
         if (litres(l[i]!.qui) >= litres(l[i - 1]!.qui)) expect(NIVEAU[l[i]!.eau]).toBeLessThanOrEqual(NIVEAU[l[i - 1]!.eau]);
       }
     }
@@ -501,7 +552,7 @@ describe('l\'eau chaude', () => {
       const manque = (s: Saison) => somme(HEURES.map((h) => somme(douchesDuJour(foyer, s, h).map((d) => 2 - NIVEAU[d.eau]))));
       expect(manque('hiver'), foyer).toBeGreaterThanOrEqual(manque('ete'));
       pires += manque('hiver') - manque('ete');
-      expect(appareilDuFoyer(FOYERS[foyer], 'ballon', 'hiver').kwh).toBeGreaterThan(appareilDuFoyer(FOYERS[foyer], 'ballon', 'ete').kwh);
+      expect(appareilDuFoyer(foyerDe(foyer), 'ballon', 'hiver').kwh).toBeGreaterThan(appareilDuFoyer(foyerDe(foyer), 'ballon', 'ete').kwh);
     }
     expect(pires).toBeGreaterThan(0);
   });
@@ -516,7 +567,7 @@ describe('la famille', () => {
   it('la machine réveille ceux qui dorment, et seulement eux', () => {
     for (const foyer of IDS) for (const h of HEURES) {
       const b = bruit(foyer, h);
-      expect(b.map(({ qui, heures }) => ({ qui, heures }))).toEqual(FOYERS[foyer].sommeil.map((d) => ({ qui: d.qui, heures: recouvrement(h, 2, [d]) })).filter((x) => x.heures > 0));
+      expect(b.map(({ qui, heures }) => ({ qui, heures }))).toEqual(foyerDe(foyer).sommeil.map((d) => ({ qui: d.qui, heures: recouvrement(h, 2, [d]) })).filter((x) => x.heures > 0));
       expect(confort(foyer, 'machine', 'ete', h) < 0).toBe(b.length > 0);
     }
     expect(bruit('diallo', 10).map((b) => b.qui)).toContain('Awa');

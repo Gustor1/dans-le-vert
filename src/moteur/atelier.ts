@@ -1,7 +1,7 @@
 // L'atelier : un vrai projet, payé en une fois au départ, avec un temps moyen et sans surprise.
 // Même calcul d'énergie que le jeu ; seules les tailles et leurs prix changent.
 import { DONNEES } from '../donnees';
-import { APPAREILS_REFERENCE, compterEuros, factureReference, type Prix } from './economie';
+import { appareilsReference, compterEuros, factureReference, type Prix } from './economie';
 import { consommationDuJour, pasCreux, productionDuJour, repartirProduction, multiplier, simulerJournee, totaliser } from './energie';
 import { confort, empechement, penible } from './famille';
 import { JOURS, KWC_PAR_PANNEAU, SURUSURE_USAGE } from './hypotheses';
@@ -82,7 +82,7 @@ function meilleuresHeures(p: Projet, saison: Saison, prix: Prix, capacite: numbe
 }
 function chercherHeures(p: Projet, saison: Saison, prix: Prix, capacite: number): Heures {
   const { foyer } = p;
-  const avant = APPAREILS_REFERENCE[foyer];
+  const avant = appareilsReference(foyer);
   const gain = (h: Heures): number => compterEuros(saisonType(p, saison, h, 1, capacite).echanges, saison, 0, prix).gain;
   const convient = (a: Appareil, h: Heure): boolean => h === avant[a]
     || (!empechement({ moral: 0, foyer }, a, saison, h) && !penible(foyer, a, saison, h) && !(a === 'machine' && confort(foyer, a, saison, h) < 0));
@@ -110,7 +110,7 @@ const somme = (a: TotauxEnergie, b: TotauxEnergie): TotauxEnergie =>
 
 export function simulerProjet(p: Projet): ResultatAtelier {
   const prix: Prix = { plein: DONNEES.prixPlein.valeur, creux: DONNEES.prixCreux.valeur, vente: p.toit.kit ? 0 : DONNEES.prixVente.valeur };
-  const choisir = (capacite: number) => Object.fromEntries(SAISONS.map((s) => [s, p.habitudes === 'avant' ? { ...APPAREILS_REFERENCE[p.foyer] } : meilleuresHeures(p, s, { ...prix }, capacite)])) as Record<Saison, Heures>;
+  const choisir = (capacite: number) => Object.fromEntries(SAISONS.map((s) => [s, p.habitudes === 'avant' ? { ...appareilsReference(p.foyer) } : meilleuresHeures(p, s, { ...prix }, capacite)])) as Record<Saison, Heures>;
   const heures = choisir(p.batterie);
   const sansBatterie = p.batterie > 0 ? choisir(0) : heures;
   const investi = p.prixPaye ?? prixMoyen(p);

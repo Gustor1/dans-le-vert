@@ -9,8 +9,10 @@ Petit jeu web français, iPhone d'abord, statique (Vite + TypeScript, sans frame
 - Le prix dépend de la demi-heure et de la famille. Une machine peut être à cheval sur les deux prix. « La nuit, c'est moins cher » n'est pas toujours vrai, « midi, c'est plein tarif » non plus : il faut regarder les horaires.
 - `bilan.flux` résume la journée en 4 périodes (matin 6-11, midi 11-17, soir 17-22, nuit 22-6). C'est pour l'affichage, jamais pour le prix.
 - Départ : 1 panneau (0,5 kWc) + 1 kWh de batterie. Compte de départ = − coût de cette installation.
-- Gain du tour = facture de la même maison SANS panneaux (appareils en heures creuses) − facture réelle + vente − frais fixes de vente. Il peut être négatif. L'abonnement est le même des deux côtés, donc absent du gain.
-- Achats : panneau = +2 panneaux (1 kWc) ; batterie = +2 kWh ; pilotage = cherche les meilleures heures selon la météo réelle, sans gâcher la vie de la famille. Un achat par tour. Toit limité à 6 kWc. Limite de dette.
+- Gain du tour = facture de la même maison SANS panneaux et sans gestes, avec la même famille à la même époque (`Etat.temoin`, appareils en heures creuses) − facture réelle + vente − frais fixes de vente. Il peut être négatif. L'abonnement est le même des deux côtés, donc absent du gain.
+- Achats (`src/moteur/achats.ts`), plusieurs par tour : petit kit (une fois), 2 panneaux posés, batterie + 2 kWh, chauffe-eau thermodynamique, pilotage, visite d'entretien, et le remplacement des panneaux, de la batterie ou de l'onduleur. Toit limité à 6 kWc. Limite de dette : − 6 000 €, sauf réparation ou événement.
+- Pilotage : cherche les meilleures heures selon la météo réelle, sans gâcher la vie de la famille.
+- Le matériel vieillit : l'onduleur lâche entre 10 et 15 ans, chaque visite le repousse de 2 ans. On ne peut attendre les devis qu'une saison.
 - Météo : prévision parfois fausse. En moyenne sur les années, la production doit retomber sur `DONNEES.productionAnnuelle`. La courbe du soleil est calculée pour Strasbourg (`soleil.ts`).
 - La voiture électrique arrive l'année 6. Elle ne charge que quand elle est là. Les panneaux et la batterie vieillissent.
 - Bilan toujours équilibré : produite + achetée = consommée + vendue + pertes. La journée est cyclique (stock début = stock fin).
@@ -25,6 +27,7 @@ Personnes inventées. Leurs heures creuses copient trois exemples publiés par l
 | Josette et Marcel (`weber`) | 23 h à 7 h | 23 h à 7 h | Toujours là, sieste de 13 h à 14 h 30, aucune heure creuse au soleil. |
 | Awa, Moussa et Inès (`diallo`) | 1 h 30 à 7 h, 14 h à 16 h 30 | pareil | Awa travaille la nuit et dort de 9 h à 15 h. Sa voiture n'est pas là la nuit. |
 
+- La famille change pendant la partie (bébé, ado, télétravail, grand-parent, départ…). Le foyer devient une chaîne, par exemple `martin+bebe+pommeau` ; `soucheDe` rend la famille de départ. Les heures à éviter et la consommation changent pour de bon.
 - La machine fait du bruit pendant 2 h : elle réveille ceux qui dorment à ce moment-là, de jour comme de nuit.
 - Le moral va de 0 à 100. En forme : 5 % de courant en moins le soir. Fatiguée : 15 % en plus. À bout : 35 % en plus, et la famille refuse les heures pénibles. Tout cela est inventé pour le jeu.
 
@@ -45,12 +48,14 @@ Personnes inventées. Leurs heures creuses copient trois exemples publiés par l
 ## Déroulé
 Choix de la famille → 8 arrêts joués (`ARRETS` : tours 0, 1, 2, 3, 6, 10, 15, 20) → les années défilent jusqu'à la fin → écran de fin.
 Entre deux arrêts, le moteur joue chaque saison avec les réglages du joueur. Un événement jamais vu arrête le temps ; s'il revient, la même réponse est reprise.
-On n'achète qu'aux arrêts, à partir du tour 3. Chaque achat affiche ce qu'il rapporte par an et en combien d'années il se rembourse (`src/moteur/rentabilite.ts`).
+Le bouton Pause arrête les années qui défilent pour changer un réglage ou acheter. Un événement qui change la famille arrête aussi le temps au matin.
+Les achats se font sur la page « Ma maison » (`src/ui/maison.ts`), à partir du tour 3. Elle s'ouvre seule aux tours 3, 6 et 20. Chaque achat affiche ce qu'il rapporte par an et en combien d'années il se rembourse (`src/moteur/rentabilite.ts`).
 Un tour : événement s'il y en a un → matin (météo prévue, heures des appareils, batterie, achat) → journée d'environ 4 s, à passer d'un toucher → soir (compteur, énergies, phrase).
 Une nouveauté à la fois : machine au tour 1, chauffe-eau au tour 2, batterie au tour 3, achats au tour 4, voiture quand elle arrive. La batterie n'a que deux réglages : stocker ou vendre.
 Le matin, un ruban de 0 h à 24 h montre les heures creuses, le soleil et les contraintes ; on y fait glisser chaque appareil. Sous chaque rangée, une bande va du pas cher au cher ; le prix de la saison s'affiche sous le doigt.
 Le bruit gêne deux fois moins dans l'avant-dernière heure de la nuit, quatre fois moins dans la dernière. Une sieste compte toujours en entier.
-Fin : comparaison avec d'autres façons de jouer, même famille et même météo (`src/strategies/scenarios.ts`), puis trois idées à retenir.
+Environ 14 événements par partie (12 à 17), chacun avec un choix court et une phrase qui raconte la suite.
+Fin : d'où vient le résultat (soleil, gestes, achats), chronologie des 20 ans, comparaison avec d'autres façons de jouer, même famille et même météo (`src/strategies/scenarios.ts`), puis trois idées à retenir.
 Cible : 390 × 844, tenu d'une main, boutons en bas, zones ≥ 44 px, safe-area, prefers-reduced-motion.
 
 ## Hors partie : comprendre et essayer
@@ -72,7 +77,7 @@ Cible : 390 × 844, tenu d'une main, boutons en bas, zones ≥ 44 px, safe-area,
 |---|---|
 | `src/donnees.ts` | chiffres réels, sources, dates |
 | `src/moteur/` | calcul, sans affichage ; surface publique dans `index.ts` |
-| `src/evenements/` | canicule, hiver gris, hausse des prix, panne, batterie fatiguée |
+| `src/evenements/` | météo, prix, pannes, vendeur, appareils qui lâchent, vie de chaque famille |
 | `src/strategies/`, `outils/` | parties simulées, équilibre, décisions clés de l'écran de fin |
 | `src/scene/`, `src/ui/`, `src/fin/` | affichage |
 | `src/son/`, `src/partage/` | sons, image et texte à partager |

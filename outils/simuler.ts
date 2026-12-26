@@ -24,7 +24,7 @@ for (const f of foyers) {
   const larg = cols.map((c, i) => Math.max(c.length, ...rangs.map((r) => r[i]!.length)));
   const ligne = (r: string[]) => r.map((x, i) => (i ? x.padStart(larg[i]!) : x.padEnd(larg[i]!))).join('  ');
   const p = planDuFoyer(f.id);
-  console.log(`\n${f.nom} (${f.id}). Meilleur plan : ${p.kit ? 'le petit kit, ' : ''}${p.panneau} achats de panneaux, ${p.batterie} de batterie, pilotage : ${p.pilotage ? 'oui' : 'non'}.\n`);
+  console.log(`\n${f.nom} (${f.id}). Meilleur plan : ${p.kit ? 'le petit kit, ' : ''}${p.panneau} achats de panneaux, ${p.batterie} de batterie, pilotage : ${p.pilotage ? 'oui' : 'non'}, chauffe-eau sobre : ${p.thermo ? 'oui' : 'non'}.\n`);
   console.log(ligne(cols));
   console.log(larg.map((l) => '-'.repeat(l)).join('  '));
   for (const r of rangs) console.log(ligne(r));

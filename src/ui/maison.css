@@ -1,0 +1,41 @@
+/* « Ma maison » : un inventaire et un catalogue, sur le papier de la planche. */
+.maison { max-width: 620px; min-height: 100dvh; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; background: var(--creme); color: var(--encre); font: 400 15px/1.25 var(--police-texte); }
+.maison :is(h1, h2) { font-family: var(--police-titre); font-weight: 800; line-height: 1.05; }
+.ma-tete { padding: calc(env(safe-area-inset-top) + 16px) 16px 0; }
+.ma-tete h1 { font-size: 30px; outline: none; }
+.ma-tete p { margin-top: 4px; font-size: 16px; }
+.ma-etat { display: grid; grid-template-columns: repeat(4, 1fr); margin: 0; background: var(--papier); border-block: 2.5px solid var(--encre); }
+.ma-etat > div { display: grid; grid-template-rows: auto 1fr auto; gap: 2px; min-width: 0; padding: 8px 6px 9px; text-align: center; }
+.ma-etat > div + div { border-left: 2px dotted var(--encre); }
+.ma-etat dt { font-size: 14px; line-height: 1.1; }
+.ma-etat dd { margin: 0; }
+.ma-etat b { display: block; font: 800 17px/1.1 var(--police-titre); white-space: nowrap; }
+.ma-etat small { font-size: 14px; line-height: 1.1; }
+.ma-jauge { height: 10px; margin-top: 4px !important; overflow: hidden; background: #fff; border: 2px solid var(--encre); border-radius: 5px; }
+.ma-jauge i { display: block; height: 100%; background: var(--sapin); }
+.ma-jauge .ma-bas { background: var(--tuile); }
+
+.maison section h2 { padding: 0 16px 6px; font-size: 21px; }
+.maison ul { margin: 0; padding: 0; list-style: none; border-block: 2.5px solid var(--encre); }
+.maison li { display: flex; align-items: center; gap: 10px; padding: 9px 16px; }
+.maison li + li { border-top: 2px dotted var(--encre); }
+.maison li > .picto { flex: none; width: 38px; height: 38px; }
+.maison li > div:nth-of-type(1) { flex: 1; min-width: 0; }
+.maison li > div > b { display: block; font: 700 17px/1.1 var(--police-titre); }
+.maison li small { display: block; margin-top: 2px; font-size: 14px; line-height: 1.22; }
+.maison .oui { color: var(--sapin); } .maison .non { color: var(--tuile-texte); }
+.ma-pris { background: var(--soleil); box-shadow: inset 6px 0 var(--encre); }
+.ma-pris :is(.oui, .non) { color: inherit; }
+.ma-non { background: repeating-linear-gradient(-45deg, transparent 0 7px, var(--veine) 7px 9px); }
+.ma-non > .picto { opacity: .45; }
+.ma-prix { flex: none; display: grid; justify-items: end; gap: 4px; }
+.ma-prix > b { font-weight: 800 !important; font-size: 18px !important; white-space: nowrap; }
+.ma-pas { display: flex; align-items: center; }
+.ma-pas b { min-width: 26px; text-align: center; font: 800 19px/1 var(--police-titre); }
+.ma-pas button { min-width: 44px; min-height: 44px; padding: 3px 10px 0; border: 2.5px solid var(--encre); border-radius: 8px; background: #FFFBEF; font: 700 16px/1 var(--police-titre); }
+.ma-pas button:active { background: var(--rose); }
+.ma-pas button:disabled { opacity: .35; }
+.ma-pied { position: sticky; bottom: 0; z-index: 2; display: flex; align-items: center; gap: 12px; margin-top: auto; padding: 10px 16px max(12px, env(safe-area-inset-bottom)); background: var(--papier); border-top: 3px solid var(--encre); }
+.ma-pied p { flex: 1; min-width: 0; font-size: 15px; line-height: 1.2; }
+.ma-pied p b { display: block; font: 800 22px/1.1 var(--police-titre); }
+.ma-pied .plaque { flex: none; min-height: 54px; padding-inline: 22px; font-size: 19px; }

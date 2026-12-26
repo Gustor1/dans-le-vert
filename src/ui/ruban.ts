@@ -1,7 +1,7 @@
 // Le ruban de la journée : une vraie horloge de 0 h à 24 h, commune à tous les appareils.
 // On y voit les heures creuses et le soleil prévu ; dessous, une rangée par appareil, avec son bloc à faire glisser.
 import './ruban.css';
-import { FOYERS, SOLEIL, appareilDuFoyer, bruit, direHeure, douchesDuJour, empechement, productionDuJour, recouvrement } from '../moteur';
+import { foyerDe, SOLEIL, appareilDuFoyer, bruit, direHeure, douchesDuJour, empechement, productionDuJour, recouvrement } from '../moteur';
 import type { Appareil, Etat, Heure, Meteo, Plage, Saison } from '../moteur/types';
 import { NOMS_APPAREILS, cetteSaison, deA, ensoleillement, euros, finDe, liste, tarif, txt } from './format';
 import { pictos, repereEau } from './pictos';
@@ -64,7 +64,7 @@ function pancartes(creuses: { debut: number; fin: number }[]): string {
 const quiTient = (mots: string[], largeur: number): string => mots.find((m) => m.length * 7 + 10 <= largeur) ?? '';
 
 function absences(etat: Etat, parHeure: number): string {
-  return couper(FOYERS[etat.foyer].voitureAbsente).map((p) =>
+  return couper(foyerDe(etat.foyer).voitureAbsente).map((p) =>
     `<span class="zone zone-absente" style="${enPlace(p.debut, p.fin)}">${quiTient(['la voiture est partie', 'partie'], (p.fin - p.debut) * parHeure)}</span>`).join('');
 }
 
@@ -72,7 +72,7 @@ interface Nuit { debut: number; fin: number; gens: string[] }
 /** Les nuits se recouvrent : une seule zone, avec les prénoms de ceux qui y dorment. */
 function nuitsDe(etat: Etat): Nuit[] {
   const nuits: Nuit[] = [];
-  const bouts = FOYERS[etat.foyer].sommeil.flatMap((d) => morceaux(d.debut, d.fin).map((m) => ({ ...m, gens: [d.qui] }))).sort((x, y) => x.debut - y.debut);
+  const bouts = foyerDe(etat.foyer).sommeil.flatMap((d) => morceaux(d.debut, d.fin).map((m) => ({ ...m, gens: [d.qui] }))).sort((x, y) => x.debut - y.debut);
   for (const b of bouts) {
     const n = nuits.at(-1);
     if (n && b.debut < n.fin) { n.fin = Math.max(n.fin, b.fin); n.gens = [...new Set([...n.gens, ...b.gens])]; } else nuits.push(b);
@@ -129,7 +129,7 @@ function bande(couts: number[], duree: number): string {
 
 export function creerRuban(hote: HTMLElement, o: OptionsRuban): void {
   const { etat, saison } = o;
-  const foyer = FOYERS[etat.foyer];
+  const foyer = foyerDe(etat.foyer);
   const heures = { ...o.heures };
   const parHeure = (hote.clientWidth || 340) / 24;
   const duree = Object.fromEntries(o.appareils.map((a) => [a, appareilDuFoyer(foyer, a, saison).duree])) as Record<Appareil, number>;

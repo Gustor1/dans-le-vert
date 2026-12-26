@@ -2,22 +2,19 @@
 import { DONNEES } from '../donnees';
 import { consommationDuJour, pasCreux, type Journee } from './energie';
 import { NB_PAS } from './horloge';
+import { foyerDe } from './foyers';
 import { JOURS } from './hypotheses';
 import type { Appareil, FoyerId, Heure, Saison } from './types';
 
 export interface Prix { plein: number; creux: number; vente: number }
 
 /** Les réglages d'avant le jeu : ce que la famille faisait sans panneaux, déjà en profitant des heures creuses la nuit. */
-export const APPAREILS_REFERENCE: Record<FoyerId, Record<Appareil, Heure>> = {
-  martin: { machine: 4, ballon: 2, voiture: 2 },
-  weber: { machine: 5, ballon: 3, voiture: 3 },
-  diallo: { machine: 5, ballon: 2, voiture: 14 },
-};
+export const appareilsReference = (foyer: FoyerId): Record<Appareil, Heure> => foyerDe(foyer).reference;
 
 /** Maison de référence : sans panneaux ni batterie, appareils en heures creuses.
  *  Les surcroîts d'un événement (clim...) n'y sont pas : sinon consommer plus « rapporterait ». */
 export function factureReference(foyer: FoyerId, saison: Saison, voiture: boolean, prix: Prix): number {
-  const c = consommationDuJour(foyer, saison, APPAREILS_REFERENCE[foyer], voiture);
+  const c = consommationDuJour(foyer, saison, appareilsReference(foyer), voiture);
   const creux = pasCreux(foyer, saison);
   let s = 0;
   for (let i = 0; i < NB_PAS; i++) s += c[i]! * (creux[i] ? prix.creux : prix.plein);

@@ -1,6 +1,6 @@
 // La « bonne stratégie » de l'écran de fin. Elle ne triche pas : elle ne voit que la prévision du tour,
 // et prépare ses achats sur d'autres années possibles, jamais sur la météo de la partie en cours.
-import { empechement, jouer, nouvellePartie, offres, penible, saisonDuTour, NB_TOURS } from '../moteur/index';
+import { aVecu, achatRefuse, empechement, jouer, nouvellePartie, offres, penible, saisonDuTour, NB_TOURS } from '../moteur/index';
 import type { Achat, Choix, Etat, FoyerId, Meteo, ModeBatterie } from '../moteur/index';
 import { meteoDuTour, probabilites as probabilitesDuTour } from '../moteur/alea';
 import { apercu, heuresUtiles } from './apercu';
@@ -27,7 +27,7 @@ export interface Reglage { heures: Heures; batterie: ModeBatterie }
 
 /** Meilleur réglage attendu, un appareil après l'autre, le plus gros d'abord : les heures utiles, puis on affine à la demi-heure. */
 export function meilleurReglage(etat: Etat, achat: Achat | null, evenement: string | null, poids: Poids, fin = true): Reglage {
-  const vue = apercu(etat, achat, evenement, poids);
+  const vue = apercu(etat, achat ? [achat] : [], evenement, poids);
   const { saison } = vue;
   const { foyer } = etat;
   let heures = reglageAttentif(etat).appareils;
@@ -62,20 +62,20 @@ export function meilleurReglage(etat: Etat, achat: Achat | null, evenement: stri
  * Nombre d'achats de chaque sorte, faits dès que la banque le permet : panneaux, puis pilotage, puis batterie.
  * Une recherche libre du calendrier, tour par tour, ne trouve pas mieux que cet ordre et ce rythme.
  */
-export interface Plan { kit: number; panneau: number; batterie: number; pilotage: number }
+export interface Plan { kit: number; panneau: number; batterie: number; pilotage: number; thermo: number }
 /** Plus rien après l'année 12 : trop tard pour rembourser. */
 const DERNIER_ACHAT = 23;
-type Fait = Record<Achat, number>;
+type Fait = Plan;
 const faits = (etat: Etat): Fait => {
-  const f: Fait = { kit: 0, panneau: 0, batterie: 0, pilotage: 0 };
-  for (const b of etat.historique) if (b.choix.achat) f[b.choix.achat]++;
+  const f: Fait = { kit: 0, panneau: 0, batterie: 0, pilotage: 0, thermo: 0 };
+  for (const b of etat.historique) for (const a of b.choix.achats) if (a in f) f[a as keyof Plan]++;
   return f;
 };
 
-function prochainAchat(etat: Etat, plan: Plan, fait: Fait): Achat | null {
+function prochainAchat(etat: Etat, plan: Plan, fait: Fait): keyof Plan | null {
   if (etat.tour > DERNIER_ACHAT) return null;
-  for (const a of ['kit', 'panneau', 'pilotage', 'batterie'] as const) {
-    if (fait[a] >= plan[a]) continue;
+  for (const a of ['kit', 'panneau', 'thermo', 'pilotage', 'batterie'] as const) {
+    if (fait[a] >= plan[a] || (a === 'thermo' && aVecu(etat.foyer, 'thermo'))) continue;
     // On garde l'argent pour l'achat le plus utile : rien de plus petit en attendant.
     return peutAcheter(etat, a) ? a : null;
   }
@@ -94,7 +94,9 @@ export function imaginer(depart: Etat, plan: Plan, memo: Memo): number {
   const fait = faits(depart);
   if (pilote) etat = { ...etat, pilotage: false };
   while (etat.tour < NB_TOURS) {
+    const evenement = optionParDefaut(etat);
     let achat = prochainAchat(etat, plan, fait);
+    if (achat && achatRefuse(etat, { achats: [achat], evenement })) achat = null;
     if (achat) fait[achat]++;
     if (achat === 'pilotage') {
       etat = { ...etat, compte: etat.compte - offres(etat).find((o) => o.achat === 'pilotage')!.cout };
@@ -102,13 +104,12 @@ export function imaginer(depart: Etat, plan: Plan, memo: Memo): number {
       achat = null;
     }
     const type = etat.evenement?.type ?? null;
-    const evenement = optionParDefaut(etat);
     const saison = saisonDuTour(etat.tour);
     const meteo = pilote ? meteoDuTour(etat.graine, etat.tour, saison, type).reelle : etat.prevision.meteo;
-    const cle = [saison, meteo, pilote, type, etat.puissance, etat.batterieNeuve, etat.voiture, achat].join();
+    const cle = [saison, meteo, pilote, type, etat.puissance, etat.batterieNeuve, etat.voiture, etat.foyer, achat].join();
     let r = memo.get(cle);
     if (!r) memo.set(cle, r = meilleurReglage(etat, achat, evenement, pilote ? { [meteo]: 1 } : probabilitesMeteo(etat), false));
-    etat = jouer(etat, { appareils: r.heures, batterie: r.batterie, achat, evenement }, SANS_PHRASE).etat;
+    etat = jouer(etat, { appareils: r.heures, batterie: r.batterie, achats: achat ? [achat] : [], evenement }, SANS_PHRASE).etat;
   }
   return etat.compte;
 }
@@ -124,7 +125,7 @@ export function chercherPlan(foyer: FoyerId, memo: Memo): Plan {
     if (n === undefined) notes.set(cle, n = moyenne(MONDES, (m) => imaginer(nouvellePartie(m, foyer), p, memo)));
     return n;
   };
-  let plan: Plan = { kit: 1, panneau: 1, batterie: 0, pilotage: 0 };
+  let plan: Plan = { kit: 1, panneau: 1, batterie: 0, pilotage: 0, thermo: 0 };
   let mieux = note(plan);
   const essayer = (change: Partial<Plan>): boolean => {
     const p = { ...plan, ...change };
@@ -140,7 +141,7 @@ export function chercherPlan(foyer: FoyerId, memo: Memo): Plan {
       essayer({ panneau: p + 1 }), essayer({ panneau: p - 1 }),
       // Une batterie ne vaut qu'avec assez de panneaux : on les essaie aussi ensemble.
       essayer({ batterie: b + 1 }), essayer({ panneau: p + 1, batterie: b + 1 }), essayer({ panneau: p - 1, batterie: b + 1 }),
-      essayer({ batterie: b - 1 }), essayer({ pilotage: 1 - plan.pilotage }), essayer({ kit: 1 - plan.kit }),
+      essayer({ batterie: b - 1 }), essayer({ pilotage: 1 - plan.pilotage }), essayer({ kit: 1 - plan.kit }), essayer({ thermo: 1 - plan.thermo }),
     ].some(Boolean);
   }
   return plan;
@@ -167,7 +168,7 @@ function meilleureOption(etat: Etat, plan: Plan, achat: Achat | null, poids: Poi
   let id = optionParDefaut(etat);
   for (const o of etat.evenement.options) {
     const r = meilleurReglage(etat, achat, o.id, poids, false);
-    const choix = assainir(etat, { appareils: r.heures, batterie: r.batterie, achat, evenement: o.id });
+    const choix = assainir(etat, { appareils: r.heures, batterie: r.batterie, achats: achat ? [achat] : [], evenement: o.id });
     const v = moyenne(MONDES, (m) => imaginer(jouer({ ...etat, graine: m }, choix, SANS_PHRASE).etat, plan, memo));
     if (v > mieux) { mieux = v; id = o.id; }
   }
@@ -184,7 +185,7 @@ export function bonneStrategie(graine: number, foyer: FoyerId = 'martin'): { com
     const poids = probabilitesMeteo(etat);
     const evenement = meilleureOption(etat, plan, achat, poids, memo);
     const r = meilleurReglage(etat, achat, evenement, poids);
-    const c = assainir(etat, { appareils: r.heures, batterie: r.batterie, achat, evenement });
+    const c = assainir(etat, { appareils: r.heures, batterie: r.batterie, achats: achat ? [achat] : [], evenement });
     etat = jouer(etat, c, SANS_PHRASE).etat;
     comptes.push(etat.compte);
     choix.push(c);

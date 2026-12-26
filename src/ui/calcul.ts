@@ -63,13 +63,24 @@ const LIGNES: Record<Cle, { nom: string; valeur: (n: number) => string }> = {
   puissanceBallon: { nom: 'Puissance du chauffe-eau', valeur: (n) => `${nombre(n, 1)}\u00a0kW` },
   machine: { nom: 'Lave-linge, lave-vaisselle et sèche-linge, en un an', valeur: kwh },
   voiture: { nom: 'Voiture électrique, en un an', valeur: kwh },
+  coutThermo: { nom: 'Chauffe-eau thermodynamique, posé', valeur: eurosRonds },
+  coutBallon: { nom: 'Chauffe-eau classique, posé', valeur: eurosRonds },
+  copThermo: { nom: 'Courant du chauffe-eau thermodynamique', valeur: (n) => `${nombre(n)} fois moins` },
+  coutVisite: { nom: 'Visite d’entretien', valeur: eurosRonds },
+  franchise: { nom: 'Franchise d’assurance après la grêle', valeur: eurosRonds },
+  pommeau: { nom: 'Pommeau de douche économe', valeur: eurosRonds },
+  doucheLongue: { nom: 'Douche de 15 minutes', valeur: (n) => `${nombre(n)}\u00a0litres` },
+  frigo: { nom: 'Vieux frigo, en un an', valeur: kwh },
+  frigoNeuf: { nom: 'Frigo neuf courant, en un an', valeur: kwh },
+  frigoSobre: { nom: 'Frigo neuf très sobre, en un an', valeur: kwh },
+  piscine: { nom: 'Pompe d’une petite piscine, en un an', valeur: kwh },
 };
 const GROUPES: { titre: string; cles: Cle[]; regles?: Regle[] }[] = [
   { titre: 'Les prix du courant', cles: ['prixPlein', 'prixCreux', 'abonnement', 'prixVente', 'fraisVente', 'haussePrix', 'indexationVente'] },
   { titre: 'Les règles et les habitudes', cles: [], regles: ['annexeCre', 'faqCre', 'heuresCreuses2026', 'courbes', 'bruit'] },
-  { titre: 'Le prix du matériel', cles: ['coutKit', 'coutPose3', 'coutPose6', 'coutPanneaux', 'coutBatterie', 'coutPilotage', 'coutOnduleur', 'provisionOnduleur'], regles: ['batterie'] },
+  { titre: 'Le prix du matériel', cles: ['coutKit', 'coutPose3', 'coutPose6', 'coutPanneaux', 'coutBatterie', 'coutPilotage', 'coutOnduleur', 'provisionOnduleur', 'coutVisite', 'coutThermo', 'coutBallon', 'franchise', 'pommeau'], regles: ['batterie'] },
   { titre: 'Le soleil et l’usure', cles: ['productionAnnuelle', 'partEte', 'usurePanneaux', 'viePanneaux', 'vieOnduleur', 'vieOnduleurMoyenne', 'vieBatterie', 'usureBatterie', 'rendementBatterie'] },
-  { titre: 'Ce que la maison consomme', cles: ['consommationAnnuelle', 'ballon', 'puissanceBallon', 'machine', 'voiture'] },
+  { titre: 'Ce que la maison consomme', cles: ['consommationAnnuelle', 'ballon', 'puissanceBallon', 'copThermo', 'doucheLongue', 'machine', 'voiture', 'frigo', 'frigoNeuf', 'frigoSobre', 'piscine'] },
 ];
 /** Affichés pour situer, jamais lus par le calcul. */
 const REPERES: ReadonlySet<Cle> = new Set<Cle>(['viePanneaux', 'vieOnduleur', 'vieBatterie', 'ballon', 'consommationAnnuelle']);
@@ -220,7 +231,7 @@ function leSoleil(): string {
     <p>La courbe de la journée est <strong>calculée</strong> avec la position du soleil, pour un toit plein sud et sans ombre. Ce n’est pas une mesure. L’été, ${pourcent(part('ete', 11, 17), 0)} du soleil arrive entre 11\u00a0h et 17\u00a0h.</p>
     <p>Tout ne tombe pas au bon moment : un nuage passe, la bouilloire démarre. Le jeu compte que ${pourcent(SIMULTANEITE)} du soleil utilisable sert sur le moment. C’est un choix, sans source.</p>
     <h3>Les années qui défilent</h3>
-    <p>Tu joues 8 saisons sur 40. Entre deux, le jeu calcule vraiment chaque saison, avec tes derniers réglages.</p>
+    <p>Tu t’arrêtes quand il se passe quelque chose. Entre deux, le jeu calcule vraiment chaque saison, avec tes derniers réglages.</p>
     <h3>« Remboursé en 10\u00a0ans »</h3>
     <p>C’est une estimation avec <strong>tes réglages du moment</strong> et une météo moyenne. Elle ne compte ni les pannes, ni l’usure, ni la voiture qui arrive plus tard.</p>
     <h3>La météo</h3>
@@ -229,11 +240,15 @@ function leSoleil(): string {
     <p>Elle rend ${pourcent(DONNEES.rendementBatterie.valeur)} de ce qu’elle reçoit. Elle s’use même sans servir. Après 10\u00a0ans, il lui reste ${reste(0)} de sa capacité, ou ${reste(1)} si elle se remplit chaque jour.</p>
     <p>En vrai, une batterie est « rarement rentable » pour une maison en France, selon ${voir('batterie', 'photovoltaique.info')}.</p>
     <h3>Les pannes et les surprises</h3>
-    <p>L’onduleur rend le courant des panneaux utilisable à la maison. Dans le jeu, il tombe <strong>toujours</strong> en panne vers la 12e\u00a0année. En vrai, près de 2 sur 3 marchent encore sans panne après 15\u00a0ans. Attendre une saison pour comparer les devis baisse le prix de ${pourcent(h.remiseDevis)}. C’est un choix du jeu.</p>
+    <p>L’onduleur rend le courant des panneaux utilisable à la maison. Dans le jeu, il lâche <strong>entre 10 et 15\u00a0ans</strong>, et chaque visite d’entretien lui donne 2\u00a0ans de plus. En vrai, près de 2 sur 3 marchent encore sans panne après 15\u00a0ans. Attendre une saison pour comparer les devis baisse le prix de ${pourcent(h.remiseDevis)}. C’est un choix du jeu.</p>
     <p>Canicule, hiver gris : ça existe, mais la date et la force sont choisies pour le jeu. Un hiver gris retire ${pourcent(1 - h.productionGris)} de production.</p>
+    <p>La grêle, la poussière et le vendeur à la porte existent aussi. Mais leurs dates sont tirées au sort, et deux chiffres sont <strong>choisis par nous</strong> : des panneaux sales produisent ${pourcent(1 - h.productionSale, 0)} de moins le temps d’une saison, et le vendeur demande ${nombre(h.facteurDemarcheur)}\u00a0fois le vrai prix.</p>
+    <h3>La vie de la famille</h3>
+    <p>Un bébé, un ado sous la douche, un parent qui travaille à la maison : la consommation change pour de bon. Les ordres de grandeur sont plausibles, mais ce sont <strong>nos hypothèses</strong>. L’écart de prix entre un frigo courant et un frigo très sobre (${eurosRonds(h.surcoutFrigo)}) en est une aussi.</p>
+    <p>Ta facture est toujours comparée à celle de la même famille, à la même époque, sans panneaux et sans gestes. À la fin, le jeu sépare l’argent du soleil et celui des gestes, car étendre le linge rapporte aussi sans panneaux.</p>
     <h3>Les prix dans 20\u00a0ans</h3>
     <p>Personne ne les connaît. Le jeu ajoute ${parAn(DONNEES.haussePrix.valeur)}, plus deux hausses surprises de ${pourcent(h.hausse)} au maximum. Le kWh en heures pleines passe ainsi de ${centimes(P, 0)} à ${centimes(derniere, 0)} la dernière année, ou ${centimes(derniere * (1 + h.hausse) ** 2, 0)} avec les deux surprises.</p>
-    <p class="calcul-effet"><strong>Ce que ça change :</strong> beaucoup. Dans nos essais, si le prix ne montait pas du tout, le même joueur finirait environ 2\u00a0000\u00a0€ plus bas. Il resterait dans le vert, grâce au petit kit, mais des panneaux posés se rembourseraient à peine.</p>
+    <p class="calcul-effet"><strong>Ce que ça change :</strong> beaucoup. Dans nos essais, si le prix ne montait pas du tout, le même joueur finirait environ 2\u00a0400\u00a0€ plus bas. Il resterait dans le vert, mais des panneaux posés ne rapporteraient guère plus que le petit kit seul.</p>
     <h3>Le prix des panneaux</h3>
     <p>Le jeu compte ${eurosRonds(DONNEES.coutPanneaux.valeur)} par kWc, même pour deux panneaux. En vrai, un petit chantier coûte plus cher par panneau.</p>
     <p>Ton panneau de départ et le petit kit sont à <strong>poser toi-même</strong> : ${eurosRonds(DONNEES.coutKit.valeur * 0.5)} le panneau. C’est un prix moyen de comparateur, sans la livraison ni les fixations. Il faut déclarer un tel kit à Enedis, c’est gratuit.</p>
@@ -254,7 +269,7 @@ function laisseDeCote(): string {
     <p>Pour rester simple, le jeu oublie des choses.</p>
     <h3>Ce qui rend le jeu trop généreux</h3>
     <ul class="calcul-points">
-      <li>l’assurance, l’entretien et le contrôle électrique ;</li>
+      <li>l’assurance et le contrôle électrique ;</li>
       <li>les intérêts, si tu empruntes ;</li>
       <li>les arbres, les voisins et les toits mal orientés ;</li>
       <li>les travaux pour passer en triphasé. Au-dessus de ${nombre(PUISSANCE_MAX)}\u00a0kWc, il faut parfois changer le branchement. Le toit du jeu s’arrête donc là.</li>
@@ -284,7 +299,7 @@ function lAtelier(): string {
       <li><strong>Une batterie moins parfaite.</strong> Elle ne rattrape que la moitié des petits décalages de quelques minutes. C’est aussi un choix.</li>
       <li><strong>Un kit ne vend rien.</strong> Posé soi-même, il n’a pas droit au contrat d’achat. Son surplus est donné.</li>
     </ul>
-    <p><strong>Le jeu est donc un peu optimiste.</strong> Les deux premiers panneaux posés s’y remboursent souvent en 10 à 13\u00a0ans. Avec le calcul de l’atelier, au même prix, ce serait 12 à 17\u00a0ans.</p>
+    <p><strong>Le jeu est donc un peu optimiste.</strong> Les deux premiers panneaux posés s’y remboursent souvent en 10 à 12\u00a0ans, sans compter les pannes, ou en 12 à 17\u00a0ans si tu as déjà le petit kit. Avec le calcul de l’atelier, au même prix, ce serait 18 ou 19\u00a0ans, onduleur neuf compris.</p>
     <p>Un vrai résultat dépend du toit, de l’ombre et du devis. Il peut s’écarter de plusieurs années.</p>`;
 }
 

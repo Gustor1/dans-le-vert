@@ -2,25 +2,25 @@
 // Qui dort, qui a eu l'eau tiède, ce que ça coûte en moral : tout vient du moteur. Ici, on dessine et on fait parler.
 import './famille.css';
 import {
-  CONFORT_EVENEMENT, FOYERS, bruit, confort, confortAppareils, douchesDuJour, empechement, humeur, moralSuivant,
-  type Appareil, type Bilan, type Douche, type Etat, type FoyerId, type Heure, type Humeur, type Saison,
+  CONFORT_EVENEMENT, aVecu, foyerDe, soucheDe, bruit, confort, confortAppareils, douchesDuJour, empechement, humeur, moralSuivant,
+  type Appareil, type Bilan, type Douche, type Etat, type FoyerId, type Heure, type Humeur, type Saison, type Souche,
 } from '../moteur';
 import { txt } from './format';
 
-type Prenom = 'lili' | 'paul' | 'nora' | 'josette' | 'marcel' | 'filou' | 'awa' | 'moussa' | 'ines';
+type Prenom = 'lili' | 'paul' | 'nora' | 'josette' | 'marcel' | 'filou' | 'awa' | 'moussa' | 'ines' | 'tom' | 'claire' | 'binta';
 type Personne = Exclude<Prenom, 'filou'>;
 type Mine = 'joie' | 'bien' | 'bof' | 'mal';
 type Moment = 'nuit' | 'matin' | 'jour' | 'soir';
-/** Une réplique et celui qui la dit. Filou ne parle pas : on raconte ce qu'il fait. */
-type Ligne = readonly [Prenom, string];
+/** Une réplique et celui qui la dit. Filou ne parle pas : on raconte ce qu'il fait.
+ *  La troisième case nomme ce qui la rend fausse : « tele » pour « Personne à la maison ». */
+type Ligne = readonly [Prenom, string, string?];
 
 const MINES: readonly Mine[] = ['mal', 'bof', 'bien', 'joie'];
 const NOMS: Record<Prenom, string> = {
-  lili: 'Lili', paul: 'Paul', nora: 'Nora', josette: 'Josette', marcel: 'Marcel', filou: 'Filou', awa: 'Awa', moussa: 'Moussa', ines: 'Inès',
+  lili: 'Lili', paul: 'Paul', nora: 'Nora', josette: 'Josette', marcel: 'Marcel', filou: 'Filou', awa: 'Awa', moussa: 'Moussa', ines: 'Inès', tom: 'Tom', claire: 'Claire', binta: 'Binta',
 };
-const TETES: Record<FoyerId, readonly Prenom[]> = {
-  martin: ['lili', 'paul', 'nora'], weber: ['josette', 'marcel', 'filou'], diallo: ['awa', 'moussa', 'ines'],
-};
+/** Ceux qui vivent là en ce moment. Filou est toujours chez les Weber. */
+const tetesDe = (foyer: FoyerId): Prenom[] => [...foyerDe(foyer).gens.map(prenom), ...(soucheDe(foyer) === 'weber' ? ['filou' as const] : [])];
 const prenom = (nom: string): Personne => (Object.keys(NOMS) as Prenom[]).find((q) => NOMS[q] === nom) as Personne;
 export const MOTS: Record<Humeur, string> = { forme: 'en forme', bien: 'ça va', fatigue: 'fatiguée', bout: 'à bout' };
 
@@ -94,6 +94,57 @@ const VECU: Record<Personne, Record<Vecu, readonly string[]>> = {
     froide: ['Froide ! Je vais au collège en bonnet !', 'Glacée ! J\'ai crié, désolée les voisins.'],
     refus: ['Euh, non. Vraiment pas cette heure-là.'],
   },
+  tom: {
+    gene: ['Tom gigote dans son lit, la machine gronde.'],
+    reveil: ['Ouiiin ! (La machine a réveillé Tom.)', 'Ouin ! (Adieu la sieste.)'],
+    chaude: ['Splash ! (Tom adore son bain chaud.)', 'Areuh ! (Le bain est parfait.)'],
+    tiede: ['Beuh. (Le bain de Tom est tiède.)'],
+    froide: ['Ouiiin ! (Le bain de Tom est froid.)'],
+    refus: ['Ouin ! (Ça veut dire non.)'],
+  },
+  claire: {
+    gene: ['J\'entends la machine, comme quand j\'avais dix ans.'],
+    reveil: ['La machine m\'a réveillée, et je travaille tôt !'],
+    chaude: ['Douche bien chaude avant le travail, merci !'],
+    tiede: ['Tiède… on est trois sur le même ballon.'],
+    froide: ['Glacée ! Papa, tu as tout pris ?'],
+    refus: ['Non, vraiment, pas à cette heure-là.'],
+  },
+  binta: {
+    gene: ['Cette machine parle trop près de mon lit.'],
+    reveil: ['Au pays, le coq réveille mieux que ça.'],
+    chaude: ['De l\'eau bien chaude. Dieu merci !'],
+    tiede: ['Elle est tiède, cette eau. Mes os la sentent.'],
+    froide: ['Glacée ! Vous voulez ma mort ?'],
+    refus: ['Non. Et on ne discute pas avec Mamie.'],
+  },
+};
+/** Les mêmes, quelques années ou un nouveau métier plus tard. */
+const PLUS_TARD: Partial<Record<Personne, { quand: string; vecu: Record<Vecu, readonly string[]> }>> = {
+  lili: {
+    quand: 'ado', vecu: {
+      gene: ['J\'entends la machine à travers mon casque.'],
+      reveil: ['Sérieux, une machine à cette heure ?', 'J\'ai cours demain et ça essore…'],
+      chaude: ['Quinze minutes d\'eau chaude, le bonheur.', 'Douche parfaite, j\'ai fait tout l\'album.'],
+      tiede: ['C\'est tiède, là ! Qui est passé avant moi ?'],
+      froide: ['De l\'eau froide ? J\'ai du shampoing partout !'],
+      refus: ['Ah non. Même pas en rêve.'],
+    },
+  },
+  awa: {
+    quand: 'jour', vecu: {
+      gene: ['J\'entends la machine, je m\'endors mal.'],
+      reveil: ['Je dors la nuit, maintenant. Enfin, j\'essaie !', 'Réveillée par l\'essorage, et je pars tôt…'],
+      chaude: ['Douche chaude avant de partir, parfait !'],
+      tiede: ['Tiède avant le travail. On fera vite.'],
+      froide: ['De l\'eau glacée avant le travail, non !'],
+      refus: ['Non. J\'ai vraiment besoin de repos.'],
+    },
+  },
+};
+const vecuDe = (q: Personne, foyer: FoyerId): Record<Vecu, readonly string[]> => {
+  const tard = PLUS_TARD[q];
+  return tard && aVecu(foyer, tard.quand) ? tard.vecu : VECU[q];
 };
 
 interface Repliques {
@@ -106,12 +157,12 @@ interface Repliques {
   pilotage: readonly Ligne[];
   vert: readonly Ligne[];
 }
-const DIT: Record<FoyerId, Repliques> = {
+const DIT: Record<Souche, Repliques> = {
   martin: {
     calme: {
-      matin: [['lili', 'On est tous debout, ça ne gêne pas !'], ['paul', 'Ça tourne le matin, personne ne dort.']],
-      jour: [['lili', 'Je suis à l\'école, j\'entends rien !'], ['paul', 'Personne à la maison, personne ne râle !']],
-      soir: [['lili', 'Ça tourne pendant mes devoirs, ça va.'], ['paul', 'Ça tourne pendant que je cuisine. Nickel.']],
+      matin: [['lili', 'On est tous debout, ça ne gêne pas !', 'ado'], ['paul', 'Ça tourne le matin, personne ne dort.']],
+      jour: [['nora', 'Ça tourne en journée, personne ne dort.'], ['lili', 'Je suis à l\'école, j\'entends rien !', 'ado'], ['paul', 'Personne à la maison, personne ne râle !', 'tele']],
+      soir: [['lili', 'Ça tourne pendant mes devoirs, ça va.', 'ado'], ['paul', 'Ça tourne pendant que je cuisine. Nickel.']],
     },
     voiture: {
       nuit: [['nora', 'Chargée la nuit, prête à partir !'], ['nora', 'Elle charge pendant qu\'on dort, j\'adore.']],
@@ -121,7 +172,7 @@ const DIT: Record<FoyerId, Repliques> = {
     },
     absente: [['nora', 'Je suis au travail avec, elle n\'est pas là !']],
     evenement: {
-      'canicule-clim': ['lili', 'On a dormi au frais, comme des glaçons !'],
+      'canicule-clim': ['lili', 'On a dormi au frais, comme des glaçons !', 'ado'],
       'canicule-ventilateur': ['paul', 'Le ventilo brasse de l\'air chaud. Dur, dur.'],
       'gris-film': ['nora', 'Fenêtres isolées, on est bien au chaud !'],
       'gris-rien': ['lili', 'Il fait froid, je garde mon manteau !'],
@@ -129,21 +180,21 @@ const DIT: Record<FoyerId, Repliques> = {
       'prix-laisser': ['nora', 'Le courant augmente. On fera attention.'],
       'panne-reparer': ['paul', 'L\'onduleur remarche, je l\'ai applaudi !'],
       'panne-attendre': ['nora', 'Encore en panne… On compare les devis.'],
-      'batterie-remplacer': ['lili', 'Batterie neuve ! Je peux garder le carton ?'],
+      'batterie-remplacer': ['lili', 'Batterie neuve ! Je peux garder le carton ?', 'ado'],
       'batterie-menager': ['nora', 'On ménage la batterie. Et nous, alors ?'],
       'batterie-garder': ['paul', 'Elle tient encore. On croise les doigts.'],
       'batterie-finir': ['paul', 'Elle ne garde plus grand-chose, on fait avec.'],
     },
     humeur: {
-      forme: [['nora', 'On est bien, on fait attention.'], ['lili', 'On est en super forme !'],
-        ['paul', 'J\'ai éteint le couloir. Deux fois.'], ['nora', 'Tout le monde a bien dormi, un miracle.'], ['lili', 'J\'ai compté : une seule lampe allumée !']],
+      forme: [['nora', 'On est bien, on fait attention.'], ['tom', 'Areuh ! (Tom est de bonne humeur.)'], ['lili', 'On est en super forme !', 'ado'],
+        ['paul', 'J\'ai éteint le couloir. Deux fois.'], ['nora', 'Tout le monde a bien dormi, un miracle.'], ['lili', 'J\'ai compté : une seule lampe allumée !', 'ado']],
       bien: [['paul', 'Ça va à la maison.'], ['nora', 'Ça roule, la routine.'],
-        ['lili', 'Quelqu\'un a vu mon doudou ?'], ['paul', 'Café, cartable, et on est partis.'], ['nora', 'Pas mal, cette petite organisation.']],
+        ['lili', 'Quelqu\'un a vu mon doudou ?', 'ado'], ['paul', 'Café, cartable, et on est partis.'], ['nora', 'Pas mal, cette petite organisation.']],
       fatigue: [['paul', 'On est fatigués… on allume tout.'], ['nora', 'On traîne des pieds. Un peu de calme ?']],
-      bout: [['nora', 'Stop ! Il nous faut du repos.'], ['lili', 'Tout le monde est grognon. Même doudou.']],
+      bout: [['nora', 'Stop ! Il nous faut du repos.'], ['lili', 'Tout le monde est grognon. Même doudou.', 'ado']],
     },
     pilotage: [['paul', 'Tout se règle seul, on dort bien !'], ['nora', 'Plus rien à programmer, j\'adore.']],
-    vert: [['lili', 'On est dans le vert ! On danse ?'], ['nora', 'Dans le vert ! On l\'a fait, tous les trois !']],
+    vert: [['lili', 'On est dans le vert ! On danse ?'], ['nora', 'Dans le vert ! On l\'a fait, tous les trois !', 'bebe']],
   },
   weber: {
     calme: {
@@ -173,7 +224,7 @@ const DIT: Record<FoyerId, Repliques> = {
       'batterie-finir': ['josette', 'Elle garde peu de courant, on fait avec.'],
     },
     humeur: {
-      forme: [['marcel', 'En pleine forme. J\'éteins derrière moi.'], ['josette', 'On a une pêche ! Marcel danse, c\'est dire.'],
+      forme: [['claire', 'Ça fait du bien d\'être à la maison.'], ['marcel', 'En pleine forme. J\'éteins derrière moi.'], ['josette', 'On a une pêche ! Marcel danse, c\'est dire.'],
         ['filou', 'Filou dort au soleil, comme les panneaux.'], ['marcel', 'Une lampe à la fois, c\'est ma règle.'], ['josette', 'Bien dormi, bien mangé, tout va bien.']],
       bien: [['josette', 'Ça va, tout doucement.'], ['marcel', 'Rien à redire. Enfin si, un peu.'],
         ['josette', 'Je note le compteur dans mon carnet.'], ['filou', 'Filou surveille la prise. On ne sait jamais.'], ['marcel', 'De mon temps, le soleil ne payait rien.']],
@@ -186,18 +237,18 @@ const DIT: Record<FoyerId, Repliques> = {
   diallo: {
     calme: {
       matin: [['ines', 'Ça tourne pendant que je me coiffe, tranquille.'], ['moussa', 'Ça tourne pendant mon petit-déj, ça va.']],
-      jour: [['awa', 'Je suis levée, la machine peut tourner.'], ['ines', 'Ça tourne pendant mon goûter, normal.']],
-      soir: [['moussa', 'Ça tourne, mais j\'ai mon casque.'], ['awa', 'Elle tourne avant ma garde, parfait.']],
+      jour: [['awa', 'Je suis levée, la machine peut tourner.', 'jour'], ['ines', 'Ça tourne pendant mon goûter, normal.']],
+      soir: [['moussa', 'Ça tourne, mais j\'ai mon casque.'], ['awa', 'Elle tourne avant ma garde, parfait.', 'jour']],
     },
     voiture: {
       nuit: [['awa', 'Rechargée, prête à partir !']],
-      matin: [['awa', 'Je rentre, je la branche, je file au lit.']],
-      jour: [['awa', 'Elle sera prête pour ma nuit à l\'hôpital.'], ['awa', 'Rechargée avant ma garde, je pars tranquille.']],
-      soir: [['awa', 'Chargée juste avant ma garde, ouf !']],
+      matin: [['awa', 'Je rentre, je la branche, je file au lit.', 'jour']],
+      jour: [['awa', 'Elle sera prête pour ma nuit à l\'hôpital.', 'jour'], ['awa', 'Rechargée avant ma garde, je pars tranquille.', 'jour']],
+      soir: [['awa', 'Chargée juste avant ma garde, ouf !', 'jour'], ['awa', 'Branchée en rentrant, prête pour demain.']],
     },
     absente: [['awa', 'Je suis à l\'hôpital avec, elle n\'est pas là !']],
     evenement: {
-      'canicule-clim': ['awa', 'Au frais pour dormir le jour, quel bonheur !'],
+      'canicule-clim': ['awa', 'Au frais pour dormir le jour, quel bonheur !', 'jour'],
       'canicule-ventilateur': ['ines', 'Trop chaud la nuit, j\'ai dormi par terre.'],
       'gris-film': ['awa', 'Plus de courants d\'air, on est au chaud.'],
       'gris-rien': ['moussa', 'Je vis en doudoune dans le salon.'],
@@ -211,14 +262,14 @@ const DIT: Record<FoyerId, Repliques> = {
       'batterie-finir': ['moussa', 'Elle se vide aussi vite que mon téléphone.'],
     },
     humeur: {
-      forme: [['awa', 'Tout le monde dort bien, ça change tout.'], ['ines', 'On est au top, et on éteint les lumières !'],
-        ['moussa', 'J\'ai éteint la console. Si, si, tout seul.'], ['awa', 'Bonne garde, bonne sieste, bonne humeur.'], ['ines', 'J\'explique les panneaux à toute ma classe !']],
+      forme: [['awa', 'Tout le monde dort bien, ça change tout.'], ['binta', 'Cette maison est bien tenue. Je suis fière.'], ['ines', 'On est au top, et on éteint les lumières !'],
+        ['moussa', 'J\'ai éteint la console. Si, si, tout seul.'], ['awa', 'Bonne garde, bonne sieste, bonne humeur.', 'jour'], ['ines', 'J\'explique les panneaux à toute ma classe !']],
       bien: [['moussa', 'Tranquille, ça va.'], ['awa', 'Ça va, on se croise entre deux portes.'],
         ['ines', 'Moussa a encore laissé la lumière…'], ['moussa', 'C\'était Inès, pour la lumière.'], ['awa', 'Un mot sur le frigo, et ça tourne.']],
       fatigue: [['awa', 'On est crevés… et tout reste allumé.'], ['moussa', 'Trop fatigué. Ce sera écran et pizza.']],
       bout: [['awa', 'Stop. Cette famille a besoin de dormir.'], ['ines', 'On craque, là. On veut du calme !']],
     },
-    pilotage: [['awa', 'Tout se règle seul, et moi, je dors.'], ['moussa', 'Ça se règle seul, plus personne ne râle.']],
+    pilotage: [['awa', 'Tout se règle seul, et moi, je dors.', 'jour'], ['moussa', 'Ça se règle seul, plus personne ne râle.']],
     vert: [['ines', 'On est dans le vert ! Je le dis à tous !'], ['awa', 'Dans le vert ! Je suis fière de nous.']],
   },
 };
@@ -302,11 +353,38 @@ const TRAITS: Record<Personne, Trait> = {
     buste: '<path d="M10 80c0-15 9-20 20-20s20 5 20 20z" fill="#F7E3B8"/><path d="M12 70h36M10.500 76h39" stroke="#1E6F4C" stroke-width="3"/><path d="M10 80c0-15 9-20 20-20s20 5 20 20"/>',
     frange: '<path d="M14 33a5 5 0 0 0 6.500-5.500 6 6 0 0 0 9.500-1 6 6 0 0 0 9.500 1A5 5 0 0 0 46 33c0-10-6-16-16-16s-16 6-16 16z" fill="#4A2C2E"/><path d="M11 22Q30 9 49 22" stroke-width="7"/><path d="M11 22Q30 9 49 22" stroke="#F4B32C" stroke-width="3"/>',
   },
+  tom: {
+    peau: '#E3AE86',
+    dessus: '<path d="M14 34C12 16 20 13 30 13s18 3 16 21z" fill="#5A3A2E"/>',
+    buste: '<path d="M11 80c0-15 9-20 19-20s19 5 19 20z" fill="#9CCFD0"/><path d="M19 61q11 10 22 0l1 7q-12 9-24 0z" fill="#FFF4DC" stroke-width="2"/>',
+    frange: '<path d="M27 21q-3-9 5-9 6 1 3 6-2 2-4 0" stroke="#5A3A2E" stroke-width="3"/>',
+    devant: '<path d="M17 45.500h3M40 45.500h3" stroke="#F0A58A" stroke-width="4"/>',
+  },
+  claire: {
+    peau: '#F0C5A2',
+    dessus: '<path d="M10 56C6 30 12 8 30 8s24 22 20 48l-7 2V34H17v24z" fill="#C9763A"/>',
+    buste: '<path d="M7 80c0-16 10-21 23-21s23 5 23 21z" fill="#26355C"/><path d="M24 59l6 8 6-8" fill="#FFF4DC"/>',
+    frange: '<path d="M14 34c0-12 7-17 16-17s16 5 16 17c-4-8-9-10-13-10-6 0-13 3-19 10z" fill="#C9763A"/>',
+  },
+  binta: {
+    peau: '#8E5A3C', ombre: '#5C3450',
+    dessus: '<path d="M10 32C4 14 16 3 32 4s24 12 17 29z" fill="#D2502B"/><path d="M44 10q12-8 11 4-1 8-10 7" fill="#F4B32C"/>',
+    buste: '<path d="M7 80c0-16 10-21 23-21s23 5 23 21z" fill="#F4B32C"/><path d="M12 70l5 5 5-5 5 5 5-5 5 5 5-5 5 5" stroke="#D2502B" stroke-width="2.600"/>',
+    frange: '<path d="M12 31q18-14 36 0-3-14-18-15T12 31z" fill="#D2502B"/><path d="M15 22q15-9 30 0" stroke="#F4B32C" stroke-width="2.600"/>',
+    devant: '<path d="M17 42q-1.500 1-2 2.500M43 42q1.500 1 2 2.500" stroke-width="1.600"/><circle cx="13.500" cy="47" r="2.400" fill="#F4B32C" stroke-width="1.600"/><circle cx="46.500" cy="47" r="2.400" fill="#F4B32C" stroke-width="1.600"/>',
+  },
+};
+/** Lili, dix ans plus tard : cheveux longs, casque autour du cou. */
+const LILI_ADO: Trait = {
+  peau: '#F2C49B',
+  dessus: '<path d="M11 60C7 32 11 9 30 9s23 23 19 51l-6 1V34H17v27z" fill="#7A4326"/>',
+  buste: '<path d="M8 80c0-15 9-20 22-20s22 5 22 20z" fill="#1E6F4C"/><path d="M17 62q13 13 26 0" stroke-width="6"/><path d="M17 62q13 13 26 0" stroke="#F0A58A" stroke-width="2.600"/>',
+  frange: '<path d="M14 34c1-12 8-17 17-17s15 5 15 17c-3-6-6-9-9-11-5 6-14 10-23 11z" fill="#7A4326"/>',
 };
 
-function dessin(q: Prenom, mine: Mine, cernes: boolean): string {
+function dessin(q: Prenom, mine: Mine, cernes: boolean, foyer: FoyerId): string {
   if (q === 'filou') return chat(mine);
-  const t = TRAITS[q];
+  const t = q === 'lili' && aVecu(foyer, 'ado') ? LILI_ADO : TRAITS[q];
   const yeux = {
     joie: '<path d="M19 39q3.500-5 7 0M34 39q3.500-5 7 0"/>',
     bien: '<path d="M22.500 37.500v2M37.500 37.500v2" stroke-width="4"/>',
@@ -357,18 +435,19 @@ function chat(mine: Mine): string {
 }
 
 const PLUME = `fill="none" stroke="${E}" stroke-width="2.500" stroke-linecap="round" stroke-linejoin="round"`;
-const visage = (q: Prenom, mine: Mine, cernes: boolean): string =>
-  `<svg viewBox="0 0 60 80" aria-hidden="true" ${PLUME}>${dessin(q, mine, cernes)}</svg>`;
+const visage = (q: Prenom, mine: Mine, cernes: boolean, foyer: FoyerId): string =>
+  `<svg viewBox="0 0 60 80" aria-hidden="true" ${PLUME}>${dessin(q, mine, cernes, foyer)}</svg>`;
 
 /** Les plus jeunes et le chat sont plus petits. */
-const TAILLE: Partial<Record<Prenom, number>> = { lili: 0.86, ines: 0.93, filou: 0.84 };
+const TAILLE: Partial<Record<Prenom, number>> = { lili: 0.86, ines: 0.93, filou: 0.84, tom: 0.66, binta: 0.95 };
+const tailleDe = (q: Prenom, foyer: FoyerId): number => (q === 'lili' && aVecu(foyer, 'ado') ? 0.95 : q === 'tom' && aVecu(foyer, 'ado') ? 0.78 : TAILLE[q] ?? 1);
 
 /** Les trois têtes côte à côte, souriantes : un seul dessin, pour l'écran de choix. Purement décoratif. */
 export function portrait(foyer: FoyerId): string {
   let x = 2;
-  const tetes = TETES[foyer].map((q) => {
-    const k = TAILLE[q] ?? 1;
-    const g = `<g transform="translate(${x.toFixed(1)} ${(81 - 80 * k).toFixed(1)}) scale(${k})">${dessin(q, 'joie', false)}</g>`;
+  const tetes = tetesDe(foyer).map((q) => {
+    const k = tailleDe(q, foyer);
+    const g = `<g transform="translate(${x.toFixed(1)} ${(81 - 80 * k).toFixed(1)}) scale(${k})">${dessin(q, 'joie', false, foyer)}</g>`;
     x += 60 * k - 7;
     return g;
   });
@@ -383,17 +462,25 @@ const PLAINTE = -3;
 
 interface Reaction { effet: number; mines: Partial<Record<Prenom, Mine>>; ligne: Ligne }
 
+/** Seulement ceux qui sont là, et rien que la vie a rendu faux. */
+const vraies = (l: readonly Ligne[], foyer: FoyerId): readonly Ligne[] => {
+  const la = tetesDe(foyer);
+  const v = l.filter(([q, , sauf]) => la.includes(q) && !(sauf && aVecu(foyer, sauf)));
+  return v.length ? v : [[la[0]!, 'Ça me va très bien.']];
+};
+
 /** Ce que l'heure d'un appareil fait à chacun, et qui a le plus à en dire. */
 function reaction(a: Appareil, etat: Etat, saison: Saison, h: Heure, joue: Douche[] | undefined): Reaction {
   const { foyer, tour } = etat;
+  const dits = DIT[soucheDe(foyer)];
   const effet = confort(foyer, a, saison, h);
   const mines: Reaction['mines'] = {};
   // Après la journée (`joue`), l'heure a été acceptée : plus rien à refuser.
   const non = joue ? null : empechement(etat, a, saison, h);
-  const dire = (q: Personne, v: Vecu): Reaction => ({ effet, mines, ligne: [q, auTour(VECU[q][non === 'refus' ? 'refus' : v], tour)] });
+  const dire = (q: Personne, v: Vecu): Reaction => ({ effet, mines, ligne: [q, auTour(vecuDe(q, foyer)[non === 'refus' ? 'refus' : v], tour)] });
 
   if (a === 'voiture') {
-    const ligne = auTour(non ? DIT[foyer].absente : DIT[foyer].voiture[momentDe(h)], tour);
+    const ligne = auTour(vraies(non ? dits.absente : dits.voiture[momentDe(h)], foyer), tour);
     mines[ligne[0]] = non ? 'bof' : mineDe(effet);
     return { effet, mines, ligne };
   }
@@ -401,8 +488,8 @@ function reaction(a: Appareil, etat: Etat, saison: Saison, h: Heure, joue: Douch
     const reveilles = bruit(foyer, h);
     if (reveilles.length === 0) {
       const m = momentDe(h);
-      for (const d of FOYERS[foyer].sommeil) mines[prenom(d.qui)] = mineDe(effet);
-      return { effet, mines, ligne: auTour(DIT[foyer].calme[m === 'nuit' ? 'soir' : m], tour) };
+      for (const d of foyerDe(foyer).sommeil) mines[prenom(d.qui)] = mineDe(effet);
+      return { effet, mines, ligne: auTour(vraies(dits.calme[m === 'nuit' ? 'soir' : m], foyer), tour) };
     }
     const pire = Math.max(...reveilles.map((b) => b.gene));
     for (const b of reveilles) mines[prenom(b.qui)] = mineDe((effet * b.gene) / pire);
@@ -458,11 +545,13 @@ export function creerFamille(hote: HTMLElement): Famille {
   function asseoir(foyer: FoyerId): void {
     famille = foyer;
     gens.replaceChildren();
-    tetes = TETES[foyer].map((q) => {
+    const la = tetesDe(foyer);
+    gens.classList.toggle('fam-serres', la.length > 3);
+    tetes = la.map((q) => {
       const el = document.createElement('span');
       el.className = 'fam-tete';
       el.dataset.qui = q;
-      el.style.setProperty('--taille', String(TAILLE[q] ?? 1));
+      el.style.setProperty('--taille', String(tailleDe(q, foyer) * (la.length > 3 ? 0.84 : 1)));
       gens.append(el);
       return { q, el, cle: '', saut: 0 };
     });
@@ -473,7 +562,7 @@ export function creerFamille(hote: HTMLElement): Famille {
     if (t.cle === cle) return;
     const premier = !t.cle;
     t.cle = cle;
-    t.el.innerHTML = visage(t.q, mine, cernes);
+    t.el.innerHTML = visage(t.q, mine, cernes, famille!);
     // Un sursaut de temps en temps, jamais un tremblement pendant qu'on fait glisser une heure.
     const la = performance.now();
     if (!premier && la - t.saut > 900) { t.el.classList.remove('fam-change'); void t.el.offsetWidth; t.el.classList.add('fam-change'); }
@@ -484,12 +573,12 @@ export function creerFamille(hote: HTMLElement): Famille {
     montrer(v) {
       const { moral, voiture, pilotage, foyer, tour } = v.etat;
       if (foyer !== famille) asseoir(foyer);
-      const paroles = DIT[foyer];
+      const paroles = DIT[soucheDe(foyer)];
       const apresCoup = v.obtenu ?? v.bilan?.moralApres;
       const joue = apresCoup !== undefined;
       const vert = v.vert ?? v.bilan?.passageAuVert ?? false;
       const heures = v.bilan?.heures ?? v.heures;
-      const pilote = pilotage || v.bilan?.choix.achat === 'pilotage';
+      const pilote = pilotage || v.bilan?.choix.achats.includes('pilotage');
       const evenement = v.evenement ?? '';
       const effetEvenement = CONFORT_EVENEMENT[evenement] ?? 0;
       // Le pilotage choisira ses heures avec la vraie météo : avant la journée, on ne promet rien.
@@ -505,18 +594,19 @@ export function creerFamille(hote: HTMLElement): Famille {
       const touchee = v.touche ? reactions.find((r) => r.a === v.touche) : undefined;
       const pire = [...reactions].sort((x, y) => x.effet - y.effet)[0];
       const plainte = pire && pire.effet <= PLAINTE ? pire : undefined;
-      const nouvelle = joue ? paroles.evenement[evenement] : undefined;
+      const dite = joue ? paroles.evenement[evenement] : undefined;
+      const nouvelle = dite && tetesDe(foyer).includes(dite[0]) && !(dite[2] && aVecu(foyer, dite[2])) ? dite : undefined;
 
-      const ligne: Ligne = vert ? auTour(paroles.vert, tour)
+      const ligne: Ligne = vert ? auTour(vraies(paroles.vert, foyer), tour)
         : touchee ? touchee.ligne
-        : !joue && las(avant) ? auTour(paroles.humeur[avant], tour)
+        : !joue && las(avant) ? auTour(vraies(paroles.humeur[avant], foyer), tour)
         : nouvelle && (!plainte || plainte.effet > effetEvenement) ? nouvelle
         : plainte ? plainte.ligne
-        : pilote && !las(h) && (tour % 4 === 0 || (joue && v.bilan?.choix.achat === 'pilotage')) ? auTour(paroles.pilotage, tour >> 2)
+        : pilote && !las(h) && (tour % 4 === 0 || (joue && v.bilan?.choix.achats.includes('pilotage'))) ? auTour(vraies(paroles.pilotage, foyer), tour >> 2)
         // Le matin, avec le pilotage, ou un soir sur deux : la vie de la maison plutôt que les appareils.
-        : joue && !las(h) && tour % 2 === 1 ? auTour(paroles.humeur[h], tour + 2)
+        : joue && !las(h) && tour % 2 === 1 ? auTour(vraies(paroles.humeur[h], foyer), tour + 2)
         : joue && !las(h) && reactions.length ? auTour(reactions, tour).ligne
-        : auTour(paroles.humeur[joue ? h : avant], tour);
+        : auTour(vraies(paroles.humeur[joue ? h : avant], foyer), tour);
       const [qui, texte] = ligne;
       const nom = qui === 'filou' ? null : NOMS[qui];
 

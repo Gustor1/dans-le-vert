@@ -1,4 +1,4 @@
-/** Effet d'une option d'événement. Neutre : 1, 1, 0, 1, false, 0. */
+/** Effet d'une option d'événement. Neutre : voir EFFET_NEUTRE. */
 export interface EffetEvenement {
   /** Multiplie la production solaire, CETTE saison seulement. */
   facteurProduction: number;
@@ -13,10 +13,18 @@ export interface EffetEvenement {
   facteurBatterie: number;
   /** Batterie remise à neuf : capacité utile = capacité neuve, âge = 0. */
   batterieRemplacee: boolean;
+  /** Onduleur remis à neuf. */
+  onduleurNeuf: boolean;
+  /** kWc de panneaux ajoutés (ou perdus) pour de bon, et kWh de batterie ajoutés. */
+  puissance: number;
+  batterieAjoutee: number;
+  /** Changements DURABLES de ta maison seulement (voir CHANGEMENTS dans moteur/foyers.ts). La maison témoin ne les a pas. */
+  gestes: readonly string[];
   /** € à payer ce tour (positif), à ajouter à Bilan.depense. */
   cout: number;
 }
 
 export const EFFET_NEUTRE: Readonly<EffetEvenement> = {
-  facteurProduction: 1, facteurConsoSoir: 1, hausseprix: 0, facteurBatterie: 1, batterieRemplacee: false, cout: 0,
+  facteurProduction: 1, facteurConsoSoir: 1, hausseprix: 0, facteurBatterie: 1, batterieRemplacee: false,
+  onduleurNeuf: false, puissance: 0, batterieAjoutee: 0, gestes: [], cout: 0,
 };

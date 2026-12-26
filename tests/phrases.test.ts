@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { LONGUEUR_MAX, TOURS_SANS_REPETER, phraseDuBilan } from '../src/moteur/phrases';
 import {
-  FOYERS, accepter, appareilDuFoyer, bruit, choixParDefaut, dansPlages, direHeure, douchesDuJour, empechement, humeur, jouer,
-  nouvellePartie, offres, penible, recouvrement,
+  accepter, achatRefuse, appareilDuFoyer, bruit, choixParDefaut, dansPlages, direHeure, douchesDuJour, empechement, foyerDe, humeur, jouer,
+  nouvellePartie, offres, penible, preparer, soucheDe, recouvrement,
 } from '../src/moteur/index';
 import { compterEuros, factureReference } from '../src/moteur/economie';
 import { consommationDuJour, pasCreux, repartirProduction, simulerJournee } from '../src/moteur/energie';
@@ -21,11 +21,11 @@ const empreinte = (p: string): string => nette(p).replace(/minuit|\d+ h( \d\d)?/
 /** Le gain et les achats du même tour, avec d'autres heures ou un autre réglage de batterie. */
 function refaire(b: Bilan, avant: Etat, heures: Partial<Heures> = {}, mode: ModeBatterie = b.choix.batterie) {
   const effet = effetEvenement(avant, b.choix.evenement ?? '');
-  const prix = { plein: avant.prixPlein * (1 + effet.hausseprix), creux: avant.prixCreux * (1 + effet.hausseprix), vente: avant.prixVente };
-  const capacite = (effet.batterieRemplacee ? avant.batterieNeuve : avant.batterie * effet.facteurBatterie) + (b.choix.achat === 'batterie' ? 2 : 0);
+  const e = preparer(avant, b.choix).etat;
+  const prix = { plein: e.prixPlein, creux: e.prixCreux, vente: e.prixVente }, capacite = e.batterie;
   const conso = consommationDuJour(b.foyer, b.saison, { ...b.heures, ...heures }, avant.voiture, effet.facteurConsoSoir * facteurFamille(avant.moral));
   const j = simulerJournee(repartirProduction(b.saison, b.jour.produite), conso, pasCreux(b.foyer, b.saison), capacite, mode);
-  return { ...compterEuros(j, b.saison, factureReference(b.foyer, b.saison, avant.voiture, prix), prix), vendu: j.vendu, plein: j.achatPlein, prix, capacite };
+  return { ...compterEuros(j, b.saison, factureReference(b.temoin, b.saison, avant.voiture, prix), prix), vendu: j.vendu, plein: j.achatPlein, prix, capacite };
 }
 
 const H = '(minuit|\\d+ h(?: \\d\\d)?)';
@@ -60,8 +60,8 @@ const HEURES_PROPOSEES = [
 /** Relit la phrase et contrôle toutes ses affirmations. Rend le nombre d'affirmations contrôlées. */
 function veridique(brut: string, b: Bilan, avant: Etat): number {
   const p = nette(brut);
-  const f = FOYERS[b.foyer];
-  const auto = avant.pilotage || b.choix.achat === 'pilotage';
+  const f = foyerDe(b.foyer);
+  const auto = avant.pilotage || b.choix.achats.includes('pilotage');
   const actuel = refaire(b, avant);
   expect(actuel.gain, 'le relecteur retrouve le gain du bilan').toBeCloseTo(b.gain, 6);
   let n = 0;
@@ -125,7 +125,7 @@ function veridique(brut: string, b: Bilan, avant: Etat): number {
   si(new RegExp(`heures creuses(?:, cet \\w+,)? vont (de .*?)(?: : | *\\.$)`), (m) => {
     expect(m[1]!.trim(), p).toBe(nette(f.heuresCreuses[b.saison].map((x) => `de ${direHeure(x.debut)} à ${direHeure(x.fin)}`).join(' et ')));
   });
-  vrai(/heures creuses (ont changé|changent) de place/, () => b.foyer === 'martin');
+  vrai(/heures creuses (ont changé|changent) de place/, () => soucheDe(b.foyer) === 'martin');
   if (!auto) vrai(/(a payé|a fini|a payé son courant) (le |au )prix fort/, () => creuses(a, b.heures[a]) < duree(a) && actuel.plein > 0.2);
   si(/(\d+) centimes? le kWh au lieu de (\d+)/, (m) => {
     expect(Number(m[1]), p).toBe(Math.round(actuel.prix.creux * 100));
@@ -143,7 +143,7 @@ function veridique(brut: string, b: Bilan, avant: Etat): number {
 
   // 5. Le sommeil : le bon prénom, et ce que l'heure a rapporté.
   const genes = bruit(b.foyer, b.heures.machine).map((x) => x.qui);
-  si(/a (?:réveillé|empêché) ((?:Lili|Paul|Awa|Inès|Josette|Marcel)(?: et \w+)?)/, (m) => m[1]!.split(' et ').forEach((q) => expect(genes, p).toContain(q)));
+  si(/a (?:réveillé|empêché) ((?:Lili|Paul|Awa|Inès|Josette|Marcel|Tom|Claire|Binta)(?: et [\wè]+)?)/, (m) => m[1]!.split(' et ').forEach((q) => expect(genes, p).toContain(q)));
   si(/(?:la sieste|le sommeil) (?:de |d')([^\s,]+)/, (m) => expect(genes, p).toContain(m[1]));
   vrai(/n'a réveillé personne|laisser dormir/, () => genes.length === 0);
   si(new RegExp(`(?:seulement )?${E} de plus qu'à ${H}(?: sur tout|, mais elle)`), (m) => autour(m[1]!, b.gain - refaire(b, avant, { machine: lireHeure(m[2]!) }).gain));
@@ -225,7 +225,7 @@ function veridique(brut: string, b: Bilan, avant: Etat): number {
       const conso = consommationDuJour(b.foyer, b.saison, b.heures, avant.voiture, soirs * k);
       const production = repartirProduction(b.saison, (b.jour.produite * la.facteurProduction) / ici.facteurProduction);
       return compterEuros(simulerJournee(production, conso, pasCreux(b.foyer, b.saison), actuel.capacite, b.choix.batterie), b.saison,
-        factureReference(b.foyer, b.saison, avant.voiture, actuel.prix), actuel.prix).gain;
+        factureReference(b.temoin, b.saison, avant.voiture, actuel.prix), actuel.prix).gain;
     };
     return calcul(la.facteurConsoSoir) - b.gain;
   };
@@ -252,11 +252,11 @@ const un = <T,>(r: () => number, t: readonly T[]): T => t[Math.floor(r() * t.len
 const auHasard = (r: () => number): Heures => ({ machine: Math.floor(r() * 48) / 2, ballon: Math.floor(r() * 48) / 2, voiture: Math.floor(r() * 48) / 2 });
 const acheter = (e: Etat, c: Choix, r: () => number, chance: number, sauf?: string): void => {
   const possibles = offres(e).filter((x) => x.possible && x.achat !== sauf);
-  if (possibles.length && r() < chance) c.achat = un(r, possibles).achat;
+  if (possibles.length && r() < chance) c.achats = [un(r, possibles).achat];
 };
 const JOUEURS: Record<string, Joueur> = {
   'ne touche à rien': () => {},
-  'tout à 13 h': (e, c) => { c.appareils = { machine: 13, ballon: 13, voiture: 13 }; if (e.puissance < 4 && offres(e).find((o) => o.achat === 'panneau')!.possible) c.achat = 'panneau'; },
+  'tout à 13 h': (e, c) => { c.appareils = { machine: 13, ballon: 13, voiture: 13 }; if (e.puissance < 4 && offres(e).find((o) => o.achat === 'panneau')!.possible) c.achats = ['panneau']; },
   'tout en rentrant': (_e, c) => { c.appareils = { machine: 19, ballon: 19, voiture: 18 }; },
   'tout la nuit': (e, c, r) => { c.appareils = { machine: 2, ballon: 2, voiture: 2 }; acheter(e, c, r, 0.2, 'pilotage'); },
   'essaie au hasard': (e, c, r) => { c.appareils = auHasard(r); c.batterie = un(r, ['garder', 'garder', 'vendre'] as const); acheter(e, c, r, 0.2, 'pilotage'); },
@@ -273,6 +273,7 @@ function partie(foyer: FoyerId, graine: number, joueur: Joueur, relire?: (p: str
     joueur(e, c, r);
     c.appareils = accepter(e, c.appareils);
     if (e.evenement && r() < 0.5) c.evenement = un(r, e.evenement.options).id;
+    if (achatRefuse(e, c)) c.achats = []; // la réponse à l'événement a mangé le budget, ou remplacé le matériel
     const { etat, bilan } = jouer(e, c);
     relire?.(bilan.phrase, bilan, e);
     e = etat;
@@ -368,7 +369,7 @@ describe('phraseDuBilan', () => {
   it('ne parle d\'un achat que s\'il a été payé', () => {
     let e = nouvellePartie(1);
     for (let i = 0; i < 2; i++) e = jouer(e, choixParDefaut(e)).etat;
-    const { bilan } = jouer(e, { ...choixParDefaut(e), achat: 'batterie' });
+    const { bilan } = jouer(e, { ...choixParDefaut(e), achats: ['batterie'] });
     expect(nette(bilan.phrase)).toMatch(/^Ta nouvelle batterie/);
     expect(phraseDuBilan({ ...bilan, depense: 0 }, e)).not.toMatch(/nouvelle batterie/);
   });

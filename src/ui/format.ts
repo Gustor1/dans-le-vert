@@ -1,4 +1,4 @@
-import { FOYERS, direHeure, recouvrement, SOLEIL } from '../moteur';
+import { foyerDe, direHeure, recouvrement, SOLEIL } from '../moteur';
 import type { Appareil, Bilan, FoyerId, Heure, Meteo, Saison } from '../moteur/types';
 
 const entier = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 });
@@ -25,7 +25,7 @@ export const deA = (debut: Heure, fin: Heure): string => `de ${direHeure(debut)}
 
 export type Tarif = 'creuses' | 'pleines' | 'cheval';
 export function tarif(foyer: FoyerId, saison: Saison, h: Heure, duree: number): Tarif {
-  const n = recouvrement(h, duree, FOYERS[foyer].heuresCreuses[saison]);
+  const n = recouvrement(h, duree, foyerDe(foyer).heuresCreuses[saison]);
   return n >= duree ? 'creuses' : n > 0 ? 'cheval' : 'pleines';
 }
 export type Ensoleillement = 'plein' | 'peu' | 'sans';
@@ -53,7 +53,7 @@ export const meteoReelle = (prevue: Meteo, reelle: Meteo): string =>
 
 const TROUS: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 /** Échappe le texte et lie la ponctuation double au mot qui précède. */
-export const txt = (s: string): string => s.replace(/ (?=[:;?!€%])/g, FINE).replace(/[&<>"']/g, (c) => TROUS[c] ?? c);
+export const txt = (s: string): string => s.replace(/ (?=[:;?!€%])/g, FINE).replace(/(\d) (?=(?:h|kWh|kWc|ans?)\b)/g, '$1\u00a0').replace(/[&<>"']/g, (c) => TROUS[c] ?? c);
 
 /** Gain arrondi pour que la somme tombe juste avec le compteur, à l'euro près. */
 export const gainAffiche = (b: Bilan): number =>
