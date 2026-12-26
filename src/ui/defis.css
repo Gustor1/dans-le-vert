@@ -1,0 +1,11 @@
+.defis { display: grid; margin: 0; padding: 0; list-style: none; border-block: 2.5px solid var(--encre); }
+.defis li { display: flex; align-items: center; gap: 12px; padding: 10px 2px; }
+.defis li + li { border-top: 2px dotted var(--encre); }
+.defis li > div { flex: 1; min-width: 0; }
+.defis b { display: block; font: 700 17px/1.15 var(--police-titre); }
+.defis small { display: block; margin-top: 2px; font-size: 15px; line-height: 1.2; }
+.defi-soleil { flex: none; width: 34px; height: 34px; fill: #FFFBEF; stroke: var(--encre); stroke-width: 2.2; stroke-linecap: round; }
+.defi-plein { fill: var(--soleil); }
+.defis li[data-etat='perdu'] .defi-soleil { opacity: .4; }
+.defi-jauge { display: block; height: 10px; margin-top: 5px; overflow: hidden; background: #fff; border: 2px solid var(--encre); border-radius: 5px; }
+.defi-jauge i { display: block; height: 100%; background: var(--sapin); }

@@ -5,7 +5,7 @@ import type { Achat, Choix, Etat, OffreAchat } from '../moteur/types';
 import { euros, eurosSignes, txt } from './format';
 import { pictos, type NomPicto } from './pictos';
 
-const PICTO: Record<Achat, NomPicto> = {
+export const PICTO: Record<Achat, NomPicto> = {
   kit: 'panneau', panneau: 'panneau', batterie: 'batterie', thermo: 'ballon', pilotage: 'pilotage', visite: 'visite', onduleur: 'onduleur',
   'batterie-neuve': 'stockee', 'panneaux-neufs': 'panneau',
 };

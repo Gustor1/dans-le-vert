@@ -46,14 +46,16 @@ Personnes inventées. Leurs heures creuses copient trois exemples publiés par l
 - Interdits : cartes blanches arrondies empilées, dégradés violets, tableaux de bord, émojis comme icônes, tirets longs dans les textes.
 
 ## Déroulé
-Choix de la famille → 8 arrêts joués (`ARRETS` : tours 0, 1, 2, 3, 6, 10, 15, 20) → les années défilent jusqu'à la fin → écran de fin.
+Choix de la famille → 9 arrêts joués (`ARRETS` : tours 0, 1, 2, 3, 6, 10, 14, 22, 30) → les années défilent jusqu'à la fin → écran de fin.
 Entre deux arrêts, le moteur joue chaque saison avec les réglages du joueur. Un événement jamais vu arrête le temps ; s'il revient, la même réponse est reprise.
 Le bouton Pause arrête les années qui défilent pour changer un réglage ou acheter. Un événement qui change la famille arrête aussi le temps au matin.
-Les achats se font sur la page « Ma maison » (`src/ui/maison.ts`), à partir du tour 3. Elle s'ouvre seule aux tours 3, 6 et 20. Chaque achat affiche ce qu'il rapporte par an et en combien d'années il se rembourse (`src/moteur/rentabilite.ts`).
+Les achats se font sur la page « Ma maison » (`src/ui/maison.ts`), à partir du tour 3. Elle s'ouvre seule aux tours 3 et 6. Chaque achat affiche ce qu'il rapporte par an et en combien d'années il se rembourse (`src/moteur/rentabilite.ts`).
 Un tour : événement s'il y en a un → matin (météo prévue, heures des appareils, batterie, achat) → journée d'environ 4 s, à passer d'un toucher → soir (compteur, énergies, phrase).
 Une nouveauté à la fois : machine au tour 1, chauffe-eau au tour 2, batterie au tour 3, achats au tour 4, voiture quand elle arrive. La batterie n'a que deux réglages : stocker ou vendre.
 Le matin, un ruban de 0 h à 24 h montre les heures creuses, le soleil et les contraintes ; on y fait glisser chaque appareil. Sous chaque rangée, une bande va du pas cher au cher ; le prix de la saison s'affiche sous le doigt.
 Le bruit gêne deux fois moins dans l'avant-dernière heure de la nuit, quatre fois moins dans la dernière. Une sieste compte toujours en entier.
+« Le point » (`src/moteur/conseil.ts`, `src/ui/point.ts`) s'ouvre aux tours 14, 22 et 30 : le résultat à ce rythme, les heures à corriger d'un geste, l'achat qui rapporterait le plus. Une correction n'est jamais pire pour la famille ; si elle coûte de l'argent (douche chaude, vraie nuit), c'est écrit. Il ne regarde pas l'avenir.
+Trois défis par famille (`src/moteur/defis.ts`), donnés au tour 6, une fois les bases acquises : l'argent, la part de soleil, la vie à la maison. Un joueur attentif les réussit dans au moins 9 parties sur 10, aucune stratégie toute faite n'y arrive (`tests/conseil.test.ts`). Records et défis réussis restent sur le téléphone (`src/ui/records.ts`).
 Environ 14 événements par partie (12 à 17), chacun avec un choix court et une phrase qui raconte la suite.
 Fin : d'où vient le résultat (soleil, gestes, achats), chronologie des 20 ans, comparaison avec d'autres façons de jouer, même famille et même météo (`src/strategies/scenarios.ts`), puis trois idées à retenir.
 Cible : 390 × 844, tenu d'une main, boutons en bas, zones ≥ 44 px, safe-area, prefers-reduced-motion.

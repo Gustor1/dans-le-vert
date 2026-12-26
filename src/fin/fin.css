@@ -192,3 +192,7 @@
 @media (prefers-reduced-motion: reduce) { .fin *, .fin *::before { animation: none !important; } }
 
 .fin .fin-pour-de-vrai { margin-top: 28px; }
+
+.fin-defis { padding: 22px 20px 4px; }
+.fin-defis h2 { font-size: 22px; font-weight: 800; }
+.fin-defis .defis { margin-top: 10px; }

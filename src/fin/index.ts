@@ -1,6 +1,7 @@
 import './fin.css';
 import type { Etat } from '../moteur/types';
-import { FOYERS, LISTE_FOYERS, soucheDe, humeur, type Humeur } from '../moteur';
+import { FOYERS, LISTE_FOYERS, soucheDe, humeur, type Defi, type Humeur } from '../moteur';
+import { compteDefis, listeDefis } from '../ui/defis';
 import { DONNEES } from '../donnees';
 import { creerCourbe } from './courbe';
 import { composition, entier, eurosSignes, momentsVecus, NOMS_ACHATS, resumeCourbe, resumer, verdict, type Resume } from './textes';
@@ -9,12 +10,15 @@ export interface OptionsFin {
   etat: Etat;
   bonne: number[];
   decisions: { tour: number; titre: string; texte: string; impact: number }[];
+  defis: Defi[];
+  /** meilleur score d'avant avec cette famille ; null : première partie */
+  record: number | null;
   /** la même partie, jouée autrement */
   scenarios: { nom: string; final: number }[];
   rejouer(): void;
-  /** Si la promesse rend 'copie', l'écran le dit au joueur. */
   /** l'atelier : essayer une vraie installation */
   atelier(): void;
+  /** Si la promesse rend 'copie', l'écran le dit au joueur. */
   partager(): void | Promise<'partage' | 'copie' | 'annule'>;
 }
 
@@ -161,6 +165,20 @@ function argent(o: OptionsFin, final: number): HTMLElement {
   return s;
 }
 
+/** Les trois défis, et le record battu ou non. */
+function buts(o: OptionsFin, final: number): HTMLElement {
+  const s = el('section', 'fin-defis');
+  const mot = compteDefis(o.defis.filter((d) => d.etat === 'gagne').length);
+  s.append(el('h2', '', mot[0]!.toUpperCase() + mot.slice(1)));
+  if (o.record !== null) {
+    s.append(el('p', 'fin-sous', final > o.record + 0.5 ? `Nouveau record ! L'ancien : ${eurosSignes(o.record)}.` : `Ton record chez eux : ${eurosSignes(o.record)}.`));
+  }
+  const l = el('div');
+  l.innerHTML = listeDefis(o.defis, true);
+  s.append(l);
+  return s;
+}
+
 /** La partie racontée : les premiers moments, puis le reste à la demande. */
 function vie(etat: Etat): HTMLElement | null {
   const moments = momentsVecus(etat);
@@ -250,7 +268,7 @@ export function creerEcranFin(hote: HTMLElement, o: OptionsFin): void {
   courbe.append(tableau(r, o.bonne));
 
   const recit = vie(o.etat);
-  racine.append(tete, mot, argent(o, r.final), ...(o.scenarios.length ? [scenarios(o, r.final)] : []), courbe, ...(recit ? [recit] : []));
+  racine.append(tete, mot, buts(o, r.final), argent(o, r.final), ...(o.scenarios.length ? [scenarios(o, r.final)] : []), courbe, ...(recit ? [recit] : []));
 
   if (o.decisions.length) {
     const s = el('section', 'fin-decisions');

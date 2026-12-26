@@ -1,0 +1,16 @@
+/* « Le point » reprend le papier de « Ma maison ». */
+.po-cap { padding: 14px 16px 10px; background: var(--papier); border-block: 2.5px solid var(--encre); }
+.po-cap > p { font: 800 22px/1.15 var(--police-titre); text-wrap: balance; }
+.po-frise { margin-top: 14px; }
+.po-rail { position: relative; display: block; height: 16px; overflow: hidden; border: 2.5px solid var(--encre); border-radius: 8px; background: repeating-linear-gradient(-45deg, var(--rose) 0 6px, var(--creme) 6px 9px); }
+.po-rail i { position: absolute; inset: 0 0 0 auto; right: 0; background: var(--sapin); }
+.po-rail u { position: absolute; top: -3px; bottom: -3px; width: 5px; margin-left: -2px; background: var(--encre); }
+.po-frise p { position: relative; display: flex; justify-content: space-between; margin-top: 3px; font-size: 14px; }
+.po-ici { position: absolute; transform: translateX(-50%); font-weight: 700; }
+.point .po-lignes li > div > b { display: block; }
+.point small > b { display: inline; font: inherit; font-weight: 700; }
+.po-lignes button { flex: none; min-width: 84px; min-height: 44px; padding: 3px 10px 0; border: 2.5px solid var(--encre); border-radius: 8px; background: var(--soleil); font: 700 16px/1 var(--police-titre); box-shadow: 0 3px 0 var(--encre); }
+.po-lignes button:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--encre); }
+.po-bien { padding: 10px 16px; border-block: 2.5px solid var(--encre); font-size: 16px; }
+.po-defis .defis li { padding-inline: 16px; }
+.point .ma-pied .plaque { flex: 1; }

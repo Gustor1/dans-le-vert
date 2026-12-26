@@ -104,7 +104,7 @@ function reperes(etat: Etat, saison: Saison, h: Heure, parHeure: number): string
 }
 
 const LE: Record<Appareil, string> = { machine: 'la machine', ballon: 'l\'eau', voiture: 'la voiture' };
-const PRIX = { creuses: 'heures creuses', pleines: 'heures pleines', cheval: 'à cheval sur les deux prix' } as const;
+const PRIX = { creuses: 'heures creuses', pleines: 'heures pleines', cheval: 'entre les deux prix' } as const;
 const LUMIERE = { plein: 'en plein soleil', peu: 'un peu de soleil', sans: 'sans soleil' } as const;
 const EAUX = { chaude: 'chaude', tiede: 'tiède', froide: 'froide' } as const;
 

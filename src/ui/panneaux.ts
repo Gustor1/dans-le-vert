@@ -1,10 +1,12 @@
 // Les panneaux du bas : du HTML seulement. La logique est dans jeu.ts, le ruban de la journée dans ruban.ts.
 import type { Appareil, Bilan, Choix, Etat, Evenement, FoyerId, ModeBatterie, Saison, TotauxEnergie } from '../moteur/types';
-import { LISTE_FOYERS, anneeDuTour, saisonDuTour } from '../moteur';
+import { LISTE_FOYERS, anneeDuTour, defis, saisonDuTour } from '../moteur';
 import { FORMES_FLUX } from '../scene';
+import { compteDefis, listeDefis, soleilDefi } from './defis';
 import { portrait } from './famille';
 import { cetteSaison, euros, eurosSignes, gainAffiche, kwh, meteoReelle, moisSaison, nomSaison, phraseMeteo, txt } from './format';
 import { pictos, type NomPicto } from './pictos';
+import { lireRecord } from './records';
 
 const BATTERIE: { id: ModeBatterie; nom: string }[] = [
   { id: 'garder', nom: 'Stocker pour ce soir' },
@@ -35,9 +37,23 @@ export function panneauFoyers(): string {
         <button type="button" class="foyer" data-action="foyer" data-id="${f.id satisfies FoyerId}">
           <span class="foyer-portrait" aria-hidden="true">${portrait(f.id)}</span>
           <span class="foyer-texte"><b>${txt(f.nom)}</b>${i === 0 ? '<em>pour commencer</em>' : ''}
-            <span>${txt(f.resume)}</span><small>${txt(f.defi)}</small></span>
+            <span>${txt(f.resume)}</span>${record(f.id)}<small>${txt(f.defi)}</small></span>
         </button>`).join('')}
     </div>`;
+}
+
+/** Ce qu'on a déjà réussi chez eux : trois soleils et le meilleur score. */
+function record(id: FoyerId): string {
+  const r = lireRecord(id);
+  return r ? `<span class="foyer-record"><span role="img" aria-label="${compteDefis(r.defis.length)}">${[0, 1, 2].map((i) => soleilDefi(i < r.defis.length)).join('')}</span> record ${eurosSignes(r.score)}</span>` : '';
+}
+
+/** Les bases sont acquises : trois buts pour le reste de la partie. */
+export function panneauDefis(etat: Etat): string {
+  return `
+    <header class="enseigne enseigne-simple"><div><h2 tabindex="-1">Tu connais les bases</h2><p>Voici tes 3 défis pour la fin de la partie.</p></div></header>
+    ${listeDefis(defis(etat), false)}
+    <div class="actions"><button type="button" class="plaque" data-action="defis-vus">C'est parti</button></div>`;
 }
 
 export interface ReglagesMatin { appareils: Appareil[]; batterie: boolean; investir: boolean; bulle: string | null; automatique: boolean }

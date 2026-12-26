@@ -1,4 +1,5 @@
 import { FOYERS, soucheDe } from '../moteur/foyers';
+import { defis } from '../moteur/defis';
 import type { Etat } from '../moteur/types';
 
 /** Toujours l'adresse publique, même si on joue sur une version d'essai. */
@@ -33,5 +34,7 @@ export function textePartage(etat: Etat, adresse = ADRESSE): string {
   const suite = !r.vert
     ? etat.anneeVert === null ? 'sans jamais sortir du rouge' : 'après un passage dans le vert'
     : etat.anneeVert === null ? 'dans le vert' : `dans le vert en année ${etat.anneeVert}`;
-  return `Jeu « Dans le vert » : ${r.scoreEcrit} en ${duree} de panneaux solaires chez ${r.chez}, ${suite}. Tu fais mieux ?\n${adresse}`;
+  const n = defis(etat).filter((d) => d.etat === 'gagne').length;
+  const reussis = n ? ` ${n} défi${n > 1 ? 's' : ''} sur 3 réussi${n > 1 ? 's' : ''}.` : '';
+  return `Jeu « Dans le vert » : ${r.scoreEcrit} en ${duree} de panneaux solaires chez ${r.chez}, ${suite}.${reussis} Tu fais mieux ?\n${adresse}`;
 }

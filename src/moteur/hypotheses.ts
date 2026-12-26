@@ -38,7 +38,11 @@ export const PAS_PANNEAU = 1;
 export const PAS_BATTERIE = 2;
 /** Tours où le joueur règle sa maison lui-même. Entre deux, ses habitudes continuent et les années défilent.
  *  D'abord une nouveauté par tour : machine, chauffe-eau, batterie, achats. Le tour 10 est celui de la voiture. */
-export const ARRETS: readonly number[] = [0, 1, 2, 3, 6, 10, 15, 20];
+export const ARRETS: readonly number[] = [0, 1, 2, 3, 6, 10, 14, 22, 30];
+/** Arrêts où l'on fait le point : à quel rythme, et où part l'argent. */
+export const TOURS_POINT: readonly number[] = [14, 22, 30];
+/** Les bases sont acquises : le jeu donne ses trois défis. */
+export const TOUR_DEFIS = 6;
 /** Premier arrêt où l'on peut investir. */
 export const TOUR_INVESTIR = 3;
 /** Un kit à brancher soi-même = 1 panneau. Un seul de plus que celui du départ : au-delà, on passe par un installateur. */

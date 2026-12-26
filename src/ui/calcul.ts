@@ -246,6 +246,8 @@ function leSoleil(): string {
     <h3>La vie de la famille</h3>
     <p>Un bébé, un ado sous la douche, un parent qui travaille à la maison : la consommation change pour de bon. Les ordres de grandeur sont plausibles, mais ce sont <strong>nos hypothèses</strong>. L’écart de prix entre un frigo courant et un frigo très sobre (${eurosRonds(h.surcoutFrigo)}) en est une aussi.</p>
     <p>Ta facture est toujours comparée à celle de la même famille, à la même époque, sans panneaux et sans gestes. À la fin, le jeu sépare l’argent du soleil et celui des gestes, car étendre le linge rapporte aussi sans panneaux.</p>
+    <h3>« Le point » et les défis</h3>
+    <p>« À ce rythme » prolonge ta dernière année, sans deviner la météo, les pannes ni la hausse des prix. Les objectifs des défis sont <strong>choisis pour le jeu</strong>, d’après des parties simulées.</p>
     <h3>Les prix dans 20\u00a0ans</h3>
     <p>Personne ne les connaît. Le jeu ajoute ${parAn(DONNEES.haussePrix.valeur)}, plus deux hausses surprises de ${pourcent(h.hausse)} au maximum. Le kWh en heures pleines passe ainsi de ${centimes(P, 0)} à ${centimes(derniere, 0)} la dernière année, ou ${centimes(derniere * (1 + h.hausse) ** 2, 0)} avec les deux surprises.</p>
     <p class="calcul-effet"><strong>Ce que ça change :</strong> beaucoup. Dans nos essais, si le prix ne montait pas du tout, le même joueur finirait environ 2\u00a0400\u00a0€ plus bas. Il resterait dans le vert, mais des panneaux posés ne rapporteraient guère plus que le petit kit seul.</p>

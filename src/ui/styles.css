@@ -192,6 +192,8 @@ h2:focus-visible, h2:focus { outline: none; }
 .foyer-texte b { display: block; font: 800 19px/1.1 var(--police-titre); }
 .foyer-texte em { display: inline-block; margin: 1px 0 2px; padding: 3px 7px 1px; font: 700 13px/1 var(--police-titre); color: var(--creme); background: var(--sapin); border-radius: 4px; }
 .foyer-texte > span { display: block; }
+.foyer-record { display: flex !important; align-items: center; gap: 6px; font-weight: 700; }
+.foyer-record .defi-soleil { width: 20px; height: 20px; }
 .foyer-texte small { display: block; margin-top: 2px; font-size: 14px; color: var(--tuile-texte); }
 
 /* ---------- Achats et événements ---------- */
