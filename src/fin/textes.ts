@@ -31,6 +31,10 @@ export const NOMS_ACHATS: Record<Achat, [string, string]> = {
 export interface Resume {
   comptes: number[];          // du départ (indice 0) à la fin
   achats: { point: number; achat: Achat }[]; // point = indice dans comptes
+  /** € sortis en réponses et en réparations, les saisons sans achat */
+  imprevus: number;
+  /** € sortis les saisons avec un achat */
+  enAchats: number;
   final: number;
   bonneFinale: number;
   premiereAnnee: number | null;
@@ -50,6 +54,8 @@ export function resumer(etat: Etat, bonne: number[]): Resume {
   return {
     comptes,
     achats: h.flatMap((b, i) => b.choix.achats.map((achat) => ({ point: i + 1, achat }))),
+    imprevus: h.reduce((s, b) => s + (b.choix.achats.length ? 0 : b.depense), 0),
+    enAchats: h.reduce((s, b) => s + (b.choix.achats.length ? b.depense : 0), 0),
     final,
     bonneFinale: bonne.length ? bonne[bonne.length - 1] : final,
     premiereAnnee: etat.anneeVert ?? (premier > 0 ? anneeDuPoint(premier) : null),
@@ -61,6 +67,8 @@ export function resumer(etat: Etat, bonne: number[]): Resume {
 export function verdict(r: Resume, graine: number): string {
   const ecart = r.bonneFinale - r.final;
   const n = r.achats.length;
+  // un devis signé à la porte, une grosse réparation : dépensé sans passer par « Ma maison »
+  const { imprevus } = r;
   const nb = r.achats.filter((a) => a.achat === 'batterie').length;
   const autre = Math.abs(Math.trunc(graine)) % 2 === 1;
   const fois = (k: number) => (k === 1 ? 'une fois' : `${k}${ESP}fois`);
@@ -80,7 +88,7 @@ export function verdict(r: Resume, graine: number): string {
         ? `Presque tout le gain possible est dans ta poche : il ne manque que ${euros(ecart)}.`
         : `Très bien joué, tu termines à ${euros(ecart)} de la bonne stratégie.`;
     }
-    if (n === 0) {
+    if (n === 0 && imprevus < 200) {
       return autre
         ? `Sans rien acheter, ton installation s'est payée toute seule, mais il restait ${euros(ecart)} à aller chercher.`
         : `Ta petite installation est remboursée sans un seul achat : prudent, mais ${euros(ecart)} sous la bonne stratégie.`;
@@ -95,9 +103,14 @@ export function verdict(r: Resume, graine: number): string {
       : `Pari réussi : tout est remboursé, et la bonne stratégie montre qu'on peut gagner ${euros(ecart)} de plus.`;
   }
 
+  if (imprevus >= 1000 && imprevus > r.enAchats) {
+    return autre
+      ? `Réparations et réponses aux imprévus ont coûté ${euros(imprevus)} : c'est ce qui te laisse dans le rouge.`
+      : `Ce sont les imprévus qui pèsent : ${euros(imprevus)} sortis en réponses et en réparations.`;
+  }
   if (n === 0) {
     return autre
-      ? `Rien dépensé en plus, mais la petite installation seule n'a pas fini de se rembourser.`
+      ? `Rien n'a été ajouté sur le toit, et la petite installation seule n'a pas fini de se rembourser.`
       : `Sans achat, le départ dans le rouge n'a pas été tout à fait effacé en 20 ans.`;
   }
   if (nb >= 2 && nb >= n / 2) {

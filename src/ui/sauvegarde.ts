@@ -3,7 +3,9 @@ import { FOYERS, NB_TOURS, jouer, nouvellePartie } from '../moteur';
 import type { Choix, Etat, FoyerId } from '../moteur/types';
 
 const CLE = 'dans-le-vert:partie:5';
-export interface Partie { foyer: FoyerId; graine: number; choix: Choix[] }
+/** Une partie finie, reprise à partir d'un de ses tours pour essayer autre chose. */
+export interface Reprise { tour: number; score: number }
+export interface Partie { foyer: FoyerId; graine: number; choix: Choix[]; reprise?: Reprise }
 
 /** L'état obtenu en rejouant ces choix. Lève une erreur si l'un d'eux n'est plus jouable. */
 export function rejouer(p: Partie): Etat {
@@ -16,7 +18,8 @@ export function lirePartie(): { partie: Partie; etat: Etat } | null {
     const p = JSON.parse(localStorage.getItem(CLE) ?? 'null') as Partie | null;
     if (!p || !Number.isSafeInteger(p.graine) || !Object.hasOwn(FOYERS, p.foyer) || !Array.isArray(p.choix)) return null;
     if (p.choix.length === 0 || p.choix.length > NB_TOURS) return null;
-    const partie = { foyer: p.foyer, graine: p.graine, choix: p.choix };
+    const r = p.reprise;
+    const partie: Partie = { foyer: p.foyer, graine: p.graine, choix: p.choix, ...(r && Number.isInteger(r.tour) && Number.isFinite(r.score) ? { reprise: { tour: r.tour, score: r.score } } : {}) };
     return { partie, etat: rejouer(partie) };
   } catch {
     return null;

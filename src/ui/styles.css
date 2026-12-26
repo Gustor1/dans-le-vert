@@ -271,6 +271,17 @@ h2:focus-visible, h2:focus { outline: none; }
   .phrase { font-size: 16px; padding: 7px 10px; }
 }
 /* Safari sur un petit iPhone, barres affichées : tout se resserre, et le milieu peut défiler sous les boutons */
+/* petit téléphone, trois appareils et un message : tout se tasse un peu pour que le compteur ne cache jamais le moral */
+@media (max-height: 740px) and (min-height: 521px) and (max-width: 899px) {
+  .jeu:has(.bulle):has(.ruban[data-rangs='3']) {
+    & .compteur-place { --compteur-largeur: 160px; }
+    & .enseigne { gap: 8px; }
+    & .enseigne > .picto { width: 30px; height: 30px; }
+    & .enseigne h2 { font-size: 18px; padding-top: 0; }
+    & .enseigne p { font-size: 14px; line-height: 1.1; }
+    & .bulle { padding: 4px 9px; font-size: 14px; line-height: 1.2; }
+  }
+}
 @media (max-height: 640px) and (min-height: 521px) {
   :root { --ecart: 5px; }
   .planche { padding-top: 20px; }

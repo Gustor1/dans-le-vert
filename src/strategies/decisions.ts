@@ -7,9 +7,9 @@ import { apercu, heuresUtiles, type Apercu } from './apercu';
 import { APPAREILS, MODES, assainir } from './partie';
 
 /** impact : € gagnés (positif) ou perdus (négatif) à cause de cette décision, sur le résultat final. */
-export interface DecisionCle { tour: number; titre: string; texte: string; impact: number }
+export interface DecisionCle { tour: number; genre: Genre; titre: string; texte: string; impact: number }
 type Genre = 'achat' | 'reglage' | 'evenement';
-interface Candidate extends DecisionCle { sujet: string; genre: Genre }
+interface Candidate extends DecisionCle { sujet: string }
 /** En dessous, la seconde décision ne vaut pas le détour : on prend la plus forte, même si elle ressemble à la première. */
 const IMPACT_PARLANT = 60;
 
@@ -262,5 +262,5 @@ export function decisionsCles(historique: Bilan[], graine: number, foyer: FoyerI
   if (!premiere) return [];
   const seconde = candidates.find((c) => c.genre !== premiere.genre && Math.abs(c.impact) >= IMPACT_PARLANT)
     ?? candidates.find((c) => c.sujet !== premiere.sujet) ?? candidates[1];
-  return [premiere, ...(seconde ? [seconde] : [])].map(({ tour, titre, texte, impact }) => ({ tour, titre, texte, impact: Math.round(impact) }));
+  return [premiere, ...(seconde ? [seconde] : [])].map(({ tour, genre, titre, texte, impact }) => ({ tour, genre, titre, texte, impact: Math.round(impact) }));
 }

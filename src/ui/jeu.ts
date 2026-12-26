@@ -1,5 +1,5 @@
 // Enchaîne les écrans : titre, matin, journée, soir, fin. Aucun calcul d'énergie ici.
-import { ARRETS, FOYERS, TOURS_POINT, TOUR_DEFIS, defis, foyerDe, LISTE_FOYERS, NB_TOURS, TOUR_INVESTIR, accepter, anneeDuTour, choixParDefaut, coutsAppareil, jouer, nouvellePartie, preparer, saisonDuTour, soucheDe } from '../moteur';
+import { ARRETS, FOYERS, TOURS_POINT, TOUR_DEFIS, defis, foyerDe, LISTE_FOYERS, NB_TOURS, TOUR_INVESTIR, accepter, anneeDuTour, appareilDuFoyer, choixParDefaut, coutsAppareil, jouer, nouvellePartie, preparer, recouvrement, saisonDuTour, soucheDe } from '../moteur';
 import type { Appareil, Bilan, Choix, Etat, FluxPeriode, FoyerId, ModeBatterie } from '../moteur/types';
 import { suiteEvenement } from '../evenements';
 import { creerScene } from '../scene';
@@ -13,7 +13,7 @@ import { cetteSaison, deA, euros, eurosSignes, gainAffiche, kwh, nomSaison } fro
 import { calendrier, panneauAvance, panneauDefis, panneauEvenement, panneauFoyers, panneauJournee, panneauMatin, panneauSoir, panneauTitre, type ReglagesMatin } from './panneaux';
 import { pictos } from './pictos';
 import { creerRuban } from './ruban';
-import { ecrirePartie, lirePartie, oublierPartie } from './sauvegarde';
+import { ecrirePartie, lirePartie, oublierPartie, type Reprise } from './sauvegarde';
 
 const DUREE_JOURNEE = 4000;
 /** Le temps de lire ce que la réponse a changé. */
@@ -54,8 +54,6 @@ export function lancerJeu(racine: HTMLElement): void {
   let choixJoues: Choix[] = [];
   /** tour où la voiture est arrivée */
   let tourVoiture: number | null = null;
-  /** dernier appareil touché : la ligne d'aide parle de lui */
-  let touche: Appareil | null = null;
   let passer: (() => void) | null = null;
   /** ce que les années passées toutes seules ont rapporté, à dire au prochain arrêt */
   let resume: string | null = null;
@@ -64,6 +62,10 @@ export function lancerJeu(racine: HTMLElement): void {
   let defisVus = false, pointVu = false;
   /** heures corrigées d'avance pour la saison suivante (« Le point ») */
   let aVenir: { tour: number; appareils: Partial<Record<Appareil, number>> } | null = null;
+  /** le joueur a remonté le temps depuis l'écran de fin : d'où il repart, et son premier résultat */
+  let reprise: Reprise | null = null;
+  /** la décision à revoir est un achat : on ouvre Ma maison */
+  let versAchats = false;
   /** le joueur a demandé une pause pendant que les années défilent */
   let pause = false;
   /** après la réponse à un événement : le matin, ou la suite des années */
@@ -97,10 +99,11 @@ export function lancerJeu(racine: HTMLElement): void {
     etat = nouvellePartie(graine, foyer);
     choixJoues = [];
     tourVoiture = null;
-    touche = null;
     resume = null;
     achatsVus = defisVus = pointVu = false;
     aVenir = null;
+    reprise = null;
+    versAchats = false;
     for (const c of dejaJoues) {
       avancer(jouer(etat, c).etat);
       choixJoues.push(c);
@@ -110,6 +113,21 @@ export function lancerJeu(racine: HTMLElement): void {
     maison();
     decor();
   }
+  function garderPartie(): void {
+    ecrirePartie({ foyer: soucheDe(etat.foyer), graine: etat.graine, choix: choixJoues, ...(reprise ? { reprise } : {}) });
+  }
+  /** Remonte le temps : même famille, même météo, et tout ce qui suit ce tour est à rejouer. */
+  function revenir(tour: number, achat: boolean): void {
+    const depart = { tour, score: etat.compte };
+    demarrer(etat.graine, soucheDe(etat.foyer), choixJoues.slice(0, tour));
+    reprise = depart;
+    versAchats = achat;
+    defisVus = true;
+    sons.jouer('matin');
+    matin();
+  }
+  const auRetour = (): string | null => (reprise?.tour === etat.tour
+    ? `Retour en année ${anneeDuTour(etat.tour)}. La première fois : ${eurosSignes(reprise.score)}.` : null);
   function avancer(suite: Etat): void {
     etat = suite;
     if (etat.voiture) tourVoiture ??= etat.tour;
@@ -149,17 +167,16 @@ export function lancerJeu(racine: HTMLElement): void {
     }
     if (etat.tour === TOUR_DEFIS && !defisVus) return afficher('defis', panneauDefis(etat));
     if (TOURS_POINT.includes(etat.tour) && !pointVu) return lePoint();
-    if (ARRETS_ACHAT.includes(etat.tour) && !achatsVus) return investir();
+    if ((ARRETS_ACHAT.includes(etat.tour) || versAchats) && !achatsVus) return investir();
     const { etat: vu, depense } = preparer(etat, choix);
     const r = reglages(vu);
     afficher('matin', panneauMatin(vu, choix, r, depense - (etat.evenement?.options.find((o) => o.id === choix.evenement)?.cout ?? 0)));
     const place = corps.querySelector<HTMLElement>('.ruban-place');
     if (place) creerRuban(place, {
       etat: vu, saison: saisonDuTour(etat.tour), appareils: r.appareils, heures: choix.appareils,
-      touche: etat.tour === 0 ? null : voitureNouvelle() ? 'voiture' : etat.tour === TOUR_BALLON ? 'ballon' : etat.tour >= TOUR_INVESTIR ? 'pire' : (touche ?? 'machine'),
+      touche: etat.tour === 0 ? null : voitureNouvelle() ? 'voiture' : 'pire',
       couts: (a, heures) => coutsAppareil(vu, heures, a, choix.batterie),
       bouger: (a, h) => {
-        touche = a;
         choix = { ...choix, appareils: { ...choix.appareils, [a]: h } };
         reaction = reagir(a);
       },
@@ -173,8 +190,9 @@ export function lancerJeu(racine: HTMLElement): void {
   /** L'état du matériel et les achats, par-dessus le matin. */
   function investir(): void {
     achatsVus = true;
-    const intro = etat.tour === TOUR_INVESTIR ? 'Un achat coûte tout de suite, puis rapporte chaque année. Tu peux revenir ici quand tu veux.'
-      : etat.tour >= 20 ? `Il reste ${Math.ceil((NB_TOURS - etat.tour) / 2)}\u00a0ans : un gros achat aura du mal à se rembourser.` : (resume ?? 'Agrandis, remplace, entretiens. Ou garde ton argent.');
+    versAchats = false;
+    const intro = auRetour() ?? (etat.tour === TOUR_INVESTIR ? 'Un achat coûte tout de suite, puis rapporte chaque année. Tu peux revenir ici quand tu veux.'
+      : etat.tour >= 20 ? `Il reste ${Math.ceil((NB_TOURS - etat.tour) / 2)}\u00a0ans : un gros achat aura du mal à se rembourser.` : (resume ?? 'Agrandis, remplace, entretiens. Ou garde ton argent.'));
     couche((hote, fermer) => creerMaison(hote, {
       etat, choix, intro,
       changer: (achats) => { choix = { ...choix, achats }; sons.jouer('clic'); },
@@ -187,7 +205,7 @@ export function lancerJeu(racine: HTMLElement): void {
     const vu = preparer(etat, choix).etat;
     const demain = { ...vu, tour: vu.tour + 1 };
     couche((hote, fermer) => creerPoint(hote, {
-      etat: vu, intro: resume,
+      etat: vu, intro: auRetour() ?? resume,
       reglages: () => ({
         choix,
         prochain: { ...choix, appareils: accepter(demain, { ...(choixJoues.at(-1) ?? choix).appareils, ...(etat.voiture && etat.tour - 1 < (tourVoiture ?? 0) ? { voiture: choix.appareils.voiture } : {}), ...aVenir?.appareils }) },
@@ -224,18 +242,25 @@ export function lancerJeu(racine: HTMLElement): void {
     };
   }
   function bulle(): string | null {
-    const f = foyerDe(etat.foyer);
+    const f = foyerDe(etat.foyer), retour = auRetour();
+    if (retour) return retour;
     switch (etat.tour) {
       case 0: return `Laver coûte plus ou moins cher selon l'heure : vert, pas cher ; rouge, cher. Mais la nuit, la machine réveille ${f.sommeil[0]!.qui}.`;
       case TOUR_BALLON: return JSON.stringify(f.heuresCreuses.ete) === JSON.stringify(f.heuresCreuses.hiver)
         ? 'Voici le chauffe-eau. Les gouttes sont les douches : garde-les chaudes.'
-        : 'Les heures creuses ont changé de place. Voici le chauffe-eau : les gouttes sont les douches, garde-les chaudes.';
+        // les heures ont bougé, pas la machine : c'est la première chose à voir
+        : machineHorsCreuses() ? 'Les heures creuses ont bougé : déplace ta machine ! Et avec le chauffe-eau, garde les douches chaudes.'
+          : 'Les heures creuses ont changé de place. Voici le chauffe-eau : les gouttes sont les douches, garde-les chaudes.';
       case TOUR_BATTERIE: return 'Voici ta petite batterie, pour le soleil en trop.';
       default: if (etat.evenement?.change && !etat.pilotage) return 'La maison a changé : vérifie qui dort, qui se douche, et règle tes heures.';
         return voitureNouvelle() && !etat.pilotage
         ? `La voiture électrique est là. ${f.porteParole.voiture} la prend ${f.voitureAbsente.map((p) => deA(p.debut, p.fin)).join(' et ')}.` : ARRETS_ACHAT.includes(etat.tour) || TOURS_POINT.includes(etat.tour) ? null : resume;
     }
   }
+  const machineHorsCreuses = (): boolean => {
+    const f = foyerDe(etat.foyer), saison = saisonDuTour(etat.tour);
+    return recouvrement(choix.appareils.machine, appareilDuFoyer(f, 'machine', saison).duree, f.heuresCreuses[saison]) === 0;
+  };
   const voitureNouvelle = (): boolean => etat.voiture && etat.tour === tourVoiture;
 
   /** Prépare le tour suivant : décor du matin et réglages repris. */
@@ -330,7 +355,7 @@ export function lancerJeu(racine: HTMLElement): void {
     corps.querySelector('.cal-saison')!.textContent = saison;
     choixJoues.push(voulu);
     avancer(r.etat);
-    ecrirePartie({ foyer: soucheDe(etat.foyer), graine: etat.graine, choix: choixJoues });
+    garderPartie();
     corps.querySelector('.cal-gain')!.textContent = gagne();
     void compteur.animer(etat.compte, vite ? 200 : Math.min(ms, 1200));
     if (r.bilan.passageAuVert) {
@@ -362,7 +387,7 @@ export function lancerJeu(racine: HTMLElement): void {
     const { etat: apres, bilan } = jouer(etat, choix);
     choixJoues.push(choix);
     avancer(apres);
-    ecrirePartie({ foyer: soucheDe(etat.foyer), graine: etat.graine, choix: choixJoues });
+    garderPartie();
 
     afficher('journee', panneauJournee(bilan), false);
     if (bilan.choix.achats.length || etat.panneaux !== avant.panneaux) {
@@ -432,10 +457,12 @@ export function lancerJeu(racine: HTMLElement): void {
     const decisions = decisionsCles(finale.historique, finale.graine, souche);
     const scenarios = comparerScenarios(finale.graine, souche);
     const bilanDefis = defis(finale);
-    const record = noterRecord(souche, finale.compte, bilanDefis.filter((d) => d.etat === 'gagne').map((d) => d.id));
+    // une partie reprise en connaissant la suite ne bat pas de record
+    const record = reprise ? null : noterRecord(souche, finale.compte, bilanDefis.filter((d) => d.etat === 'gagne').map((d) => d.id));
     void preparerPartage(finale);
     creerEcranFin(plein, {
-      etat: finale, bonne, decisions, scenarios, defis: bilanDefis, record: record?.score ?? null,
+      etat: finale, bonne, decisions, scenarios, defis: bilanDefis, record: record?.score ?? null, reprise,
+      revenir: (d) => { fermerPlein(); revenir(d.tour, d.genre === 'achat'); },
       rejouer: () => { oublierPartie(); fermerPlein(); choisirFoyer(); },
       partager: () => partagerResultat(finale),
       atelier: () => void atelier(souche),
@@ -494,6 +521,7 @@ export function lancerJeu(racine: HTMLElement): void {
       const p = lirePartie()?.partie;
       if (!p) return choisirFoyer();
       demarrer(p.graine, p.foyer, p.choix);
+      reprise = p.reprise ?? null;
       if (etat.tour >= NB_TOURS) void terminer(); else if (ARRETS.includes(etat.tour)) matin(); else continuer();
     },
     calcul: () => void calcul(),

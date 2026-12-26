@@ -6,15 +6,20 @@ import { DONNEES } from '../donnees';
 import { creerCourbe } from './courbe';
 import { composition, entier, eurosSignes, momentsVecus, NOMS_ACHATS, resumeCourbe, resumer, verdict, type Resume } from './textes';
 
+interface Decision { tour: number; genre: string; titre: string; texte: string; impact: number }
 export interface OptionsFin {
   etat: Etat;
   bonne: number[];
-  decisions: { tour: number; titre: string; texte: string; impact: number }[];
+  decisions: Decision[];
   defis: Defi[];
   /** meilleur score d'avant avec cette famille ; null : première partie */
   record: number | null;
   /** la même partie, jouée autrement */
   scenarios: { nom: string; final: number }[];
+  /** cette partie en reprend une autre à partir de `tour` ; `score` : comment l'autre a fini */
+  reprise: { tour: number; score: number } | null;
+  /** remonter le temps jusqu'à cette décision */
+  revenir(d: Decision): void;
   rejouer(): void;
   /** l'atelier : essayer une vraie installation */
   atelier(): void;
@@ -122,7 +127,7 @@ function tableau(r: Resume, bonne: number[]): HTMLElement {
 
 /** Une barre par façon de jouer, de part et d'autre du zéro, la meilleure en haut. */
 function scenarios(o: OptionsFin, final: number): HTMLElement {
-  const lignes = [...o.scenarios.map((s) => ({ ...s, toi: false })), { nom: 'Toi', final, toi: true }].sort((a, b) => b.final - a.final);
+  const lignes = [...o.scenarios.map((s) => ({ ...s, toi: false })), ...(o.reprise ? [{ nom: 'Toi, la première fois', final: o.reprise.score, toi: false }] : []), { nom: 'Toi', final, toi: true }].sort((a, b) => b.final - a.final);
   const bas = Math.min(0, ...lignes.map((l) => l.final)), haut = Math.max(0, ...lignes.map((l) => l.final));
   const pct = (x: number): number => (100 * (x - bas)) / (haut - bas || 1);
   const s = el('section', 'fin-scenarios');
@@ -140,6 +145,32 @@ function scenarios(o: OptionsFin, final: number): HTMLElement {
     ul.append(li);
   }
   s.append(ul);
+  return s;
+}
+
+/** Ce qui a pesé, avec de quoi essayer l'inverse. */
+function decisions(o: OptionsFin): HTMLElement {
+  const s = el('section', 'fin-decisions');
+  s.append(el('h2', '', o.decisions.length > 1 ? 'Les 2 décisions qui ont le plus compté' : 'La décision qui a le plus compté'));
+  s.append(el('p', 'fin-sous', 'Remonte le temps et décide autrement : même famille, même météo.'));
+  const liste = el('ol');
+  for (const d of o.decisions.slice(0, 2)) {
+    const li = el('li', d.impact < 0 ? 'fin-perte' : 'fin-gain');
+    const effet = el('p', 'fin-effet');
+    effet.append(el('b', '', eurosSignes(d.impact)), el('span', '', Math.round(d.impact) === 0 ? 'presque aucun effet' : d.impact < 0 ? 'perdus' : 'gagnés'));
+    const texte = el('div');
+    texte.append(el('h3', '', d.titre));
+    // Le titre donne souvent déjà la date, ou parle de tous les étés à la fois.
+    if (!/année|été|hiver/i.test(d.titre)) texte.append(el('p', 'fin-quand', `Année ${Math.floor(d.tour / 2) + 1}, ${d.tour % 2 === 0 ? 'été' : 'hiver'}`));
+    texte.append(el('p', '', d.texte));
+    const b = el('button', 'fin-bouton', `Revenir en année ${Math.floor(d.tour / 2) + 1}`);
+    b.type = 'button';
+    b.addEventListener('click', () => o.revenir(d));
+    texte.append(b);
+    li.append(effet, texte);
+    liste.append(li);
+  }
+  s.append(liste);
   return s;
 }
 
@@ -165,11 +196,23 @@ function argent(o: OptionsFin, final: number): HTMLElement {
   return s;
 }
 
+/** Les deux fins côte à côte : ce que ça change d'avoir décidé autrement. */
+function deuxFins(final: number, { tour, score }: { tour: number; score: number }): HTMLElement {
+  const ecart = entier(final) - entier(score);
+  const p = el('p', `fin-deux ${ecart < 0 ? 'fin-perte' : 'fin-gain'}`);
+  p.append(
+    el('b', '', ecart === 0 ? 'Même résultat' : `${eurosSignes(Math.abs(ecart)).slice(1).trim()} de ${ecart > 0 ? 'mieux' : 'moins'}`),
+    el('span', '', ` que la première fois (${eurosSignes(score)}), en changeant la suite depuis l'année ${Math.floor(tour / 2) + 1}.`),
+  );
+  return p;
+}
+
 /** Les trois défis, et le record battu ou non. */
 function buts(o: OptionsFin, final: number): HTMLElement {
   const s = el('section', 'fin-defis');
   const mot = compteDefis(o.defis.filter((d) => d.etat === 'gagne').length);
   s.append(el('h2', '', mot[0]!.toUpperCase() + mot.slice(1)));
+  if (o.reprise) s.append(el('p', 'fin-sous', 'Partie reprise en connaissant la suite : elle ne compte pas dans tes records.'));
   if (o.record !== null) {
     s.append(el('p', 'fin-sous', final > o.record + 0.5 ? `Nouveau record ! L'ancien : ${eurosSignes(o.record)}.` : `Ton record chez eux : ${eurosSignes(o.record)}.`));
   }
@@ -256,6 +299,7 @@ export function creerEcranFin(hote: HTMLElement, o: OptionsFin): void {
   tete.append(h1, el('p', 'fin-chez', `chez ${foyer.nom}`), compteur(r.final));
 
   const mot = el('section', 'fin-mot');
+  if (o.reprise) mot.append(deuxFins(r.final, o.reprise));
   mot.append(el('p', 'fin-verdict', verdict(r, o.etat.graine)), faits(r, o.etat.moral));
 
   const courbe = el('section', 'fin-courbe');
@@ -268,27 +312,9 @@ export function creerEcranFin(hote: HTMLElement, o: OptionsFin): void {
   courbe.append(tableau(r, o.bonne));
 
   const recit = vie(o.etat);
-  racine.append(tete, mot, buts(o, r.final), argent(o, r.final), ...(o.scenarios.length ? [scenarios(o, r.final)] : []), courbe, ...(recit ? [recit] : []));
-
-  if (o.decisions.length) {
-    const s = el('section', 'fin-decisions');
-    s.append(el('h2', '', o.decisions.length > 1 ? 'Les 2 décisions qui ont le plus compté' : 'La décision qui a le plus compté'));
-    const liste = el('ol');
-    for (const d of o.decisions.slice(0, 2)) {
-      const li = el('li', d.impact < 0 ? 'fin-perte' : 'fin-gain');
-      const effet = el('p', 'fin-effet');
-      effet.append(el('b', '', eurosSignes(d.impact)), el('span', '', Math.round(d.impact) === 0 ? 'presque aucun effet' : d.impact < 0 ? 'perdus' : 'gagnés'));
-      const texte = el('div');
-      texte.append(el('h3', '', d.titre));
-      // Le titre donne souvent déjà la date, ou parle de tous les étés à la fois.
-      if (!/année|été|hiver/i.test(d.titre)) texte.append(el('p', 'fin-quand', `Année ${Math.floor(d.tour / 2) + 1}, ${d.tour % 2 === 0 ? 'été' : 'hiver'}`));
-      texte.append(el('p', '', d.texte));
-      li.append(effet, texte);
-      liste.append(li);
-    }
-    s.append(liste);
-    racine.append(s);
-  }
+  racine.append(tete, mot, buts(o, r.final));
+  if (o.decisions.length) racine.append(decisions(o));
+  racine.append(argent(o, r.final), ...(o.scenarios.length ? [scenarios(o, r.final)] : []), courbe, ...(recit ? [recit] : []));
 
   racine.append(aRetenir());
 
