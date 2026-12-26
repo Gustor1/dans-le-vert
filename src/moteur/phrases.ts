@@ -34,6 +34,7 @@ const EUROS_MIN = 3;
 /** Un bon choix compte moins qu'un choix à améliorer, une remarque générale encore moins. */
 const PART_BON_CHOIX = 0.25;
 const PART_REMARQUE = 0.05;
+const POIDS_LECON = 0.6;
 /** Un événement vient d'être tranché par le joueur : on en parle, sauf si autre chose a coûté nettement plus. */
 const POIDS_EVENEMENT = 15;
 /** Ce que « pèse » une nuit ou une douche gâchée, en face des euros. */
@@ -823,9 +824,11 @@ function remarques(b: BilanSansPhrase, avant: Etat, m: Monde): Cause[] {
   const ajouter = (parJour: number, ...variantes: string[]) => { causes.push({ poids: 0.1 + parJour * jours * PART_REMARQUE, variantes }); };
 
   if (j.vendue >= SEUIL && j.achetee >= SEUIL && vente < creux) {
-    ajouter(Math.min(j.vendue, j.achetee) * (creux - vente) * 2,
+    // La leçon la plus utile du jeu : elle passe devant les autres remarques, deux fois au plus.
+    causes.push({ poids: 0.1 + Math.min(j.vendue, j.achetee) * (creux - vente) * jours * POIDS_LECON, limite: { famille: /tiliser ton soleil/, max: 2 }, variantes: [
       `Un kWh vendu te rapporte ${centimes(vente)}, un kWh acheté te coûte au moins ${centimes(creux)} : mieux vaut utiliser ton soleil`,
-      `Utiliser ton soleil rapporte plus que le vendre : ${kwh(j.vendue)} vendus par jour, et seulement ${euros(Math.max(1, b.recetteVente))} ${cet}`);
+      `Utiliser ton soleil rapporte plus que le vendre : ${kwh(j.vendue)} vendus par jour, et seulement ${euros(Math.max(1, b.recetteVente))} ${cet}`,
+    ] });
   }
   if (b.recetteVente >= 1 && Math.round(b.recetteVente) < Math.round(b.fraisVente)) {
     causes.push({ poids: 14, limite: { famille: /contrat de vente/, max: 3 }, variantes: [

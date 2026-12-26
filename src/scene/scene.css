@@ -24,6 +24,11 @@
 @keyframes sc-fumee{0%{transform:translate(0,0) scale(.35);opacity:0}15%{opacity:.95}100%{transform:translate(130%,-330%) scale(1.35);opacity:0}}
 .sc-objet{transform-box:fill-box;transform-origin:50% 100%}
 .sc-pose{animation:sc-pose .62s cubic-bezier(.3,.9,.4,1) both}
+.sc-pousse{animation:sc-pousse .8s cubic-bezier(.3,.9,.4,1) both}
+@keyframes sc-pousse{0%{transform:scale(.7);opacity:.4}70%{transform:scale(1.04)}100%{transform:none;opacity:1}}
+.sc-ombrage{transition:opacity .6s ease}
+.sc-racine[data-saison=hiver] .sc-ombrage{opacity:.55}
+.sc-racine[data-meteo=gris] .sc-ombrage{opacity:.25}
 @keyframes sc-pose{0%{transform:translateY(-46px) scale(1.12) rotate(-5deg);opacity:0}30%{opacity:1}58%{transform:translateY(0) scale(1.08,.88)}78%{transform:translateY(-4px) scale(.97,1.05)}100%{transform:none;opacity:1}}
 .sc-eclat{animation:sc-eclat .6s .3s ease-out both}
 @keyframes sc-eclat{0%{transform:scale(.2);opacity:0}25%{opacity:1}100%{transform:scale(1.25);opacity:0}}

@@ -1,6 +1,6 @@
 // « Ma maison » : l'état du matériel, et tout ce qu'on peut acheter, remplacer ou entretenir. Aucun calcul d'énergie ici.
 import './maison.css';
-import { ACHATS, NB_TOURS, accepter, aVecu, offres, preparer, rentabilite, type Rentabilite } from '../moteur';
+import { ACHATS, NB_TOURS, accepter, aVecu, offres, preparer, rendementToit, rentabilite, type Rentabilite } from '../moteur';
 import type { Achat, Choix, Etat, OffreAchat } from '../moteur/types';
 import { euros, eurosSignes, txt } from './format';
 import { pictos, type NomPicto } from './pictos';
@@ -33,13 +33,13 @@ function retour(r: Rentabilite, etat: Etat): string {
 /** Quatre jauges : ce que tu as, et dans quel état. */
 function inventaire(e: Etat): string {
   const age = Math.floor((e.tour - e.onduleurPose) / 2);
-  const sante = Math.round((e.interne.santePanneaux ?? 1) * 100);
+  const sante = Math.round(rendementToit(e) * 100);
   const batterie = e.batterieNeuve > 0 ? Math.round((100 * e.batterie) / e.batterieNeuve) : 0;
   const case_ = (nom: string, valeur: string, suite: string, jauge: number): string => `
     <div><dt>${nom}</dt><dd><b>${valeur}</b><small>${suite}</small></dd>
       <dd class="ma-jauge" aria-hidden="true"><i class="${jauge < 0.35 ? 'ma-bas' : ''}" style="width:${Math.round(100 * Math.max(0.04, Math.min(1, jauge)))}%"></i></dd></div>`;
   return `<dl class="ma-etat">
-    ${case_('Panneaux', String(e.panneaux), e.panneaux ? `à ${sante}\u00a0%` : 'aucun', e.panneaux ? sante / 100 : 0)}
+    ${case_('Panneaux', String(e.panneaux), e.panneaux ? `à ${sante}\u00a0%${e.interne.ombre ? ', ombre' : ''}` : 'aucun', e.panneaux ? sante / 100 : 0)}
     ${case_('Batterie', `${String(e.batterieNeuve).replace('.', ',')}\u00a0kWh`, `à ${batterie}\u00a0%`, batterie / 100)}
     ${case_('Onduleur', age < 1 ? 'neuf' : ans(age), age >= 10 ? 'fragile' : 'en forme', 1 - age / 14)}
     ${case_('Eau chaude', aVecu(e.foyer, 'thermo') ? 'sobre' : 'classique', aVecu(e.foyer, 'thermo') ? '3 fois moins' : 'gourmand', aVecu(e.foyer, 'thermo') ? 1 : 0.4)}

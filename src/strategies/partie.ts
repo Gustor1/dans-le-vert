@@ -29,7 +29,7 @@ export function peutAcheter(etat: Etat, achat: Achat): boolean {
 /** Ce que répond quelqu'un de sensé : réparer, éviter le gaspillage bon marché. */
 const BON_SENS: readonly string[] = [
   'panne-reparer', 'grele-assurance', 'tele-midi', 'bebe-corde', 'piscine-non', 'ado-pommeau', 'claire-pommeau', 'douches-pommeau', 'atelier-jour', 'jeux-jour',
-  'froid-plaid', 'binta-plaid', 'petits-picnic', 'linge-Lili', 'linge-Moussa',
+  'froid-plaid', 'binta-plaid', 'petits-picnic', 'linge-Lili', 'linge-Moussa', 'clim-volets', 'velo-trajets',
 ];
 /** L'option de bon sens, sinon la moins chère. Null sans événement. */
 export function optionParDefaut(etat: Etat): string | null {

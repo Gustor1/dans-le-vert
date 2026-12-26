@@ -106,7 +106,7 @@ export function imaginer(depart: Etat, plan: Plan, memo: Memo): number {
     const type = etat.evenement?.type ?? null;
     const saison = saisonDuTour(etat.tour);
     const meteo = pilote ? meteoDuTour(etat.graine, etat.tour, saison, type).reelle : etat.prevision.meteo;
-    const cle = [saison, meteo, pilote, type, etat.puissance, etat.batterieNeuve, etat.voiture, etat.foyer, achat].join();
+    const cle = [saison, meteo, pilote, type, etat.puissance, etat.batterieNeuve, etat.voiture, etat.foyer, etat.interne.ombre, achat].join();
     let r = memo.get(cle);
     if (!r) memo.set(cle, r = meilleurReglage(etat, achat, evenement, pilote ? { [meteo]: 1 } : probabilitesMeteo(etat), false));
     etat = jouer(etat, { appareils: r.heures, batterie: r.batterie, achats: achat ? [achat] : [], evenement }, SANS_PHRASE).etat;

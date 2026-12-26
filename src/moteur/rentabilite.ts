@@ -1,7 +1,7 @@
 // Deux réponses simples pour le joueur : « combien coûte cet appareil à cette heure ? » et « en combien d'années
 // cet achat se rembourse ? ». Rien ne regarde l'avenir de la partie : ni sa météo, ni ses événements.
 import { DONNEES } from '../donnees';
-import { coutAchat, installer } from './achats';
+import { coutAchat, installer, rendementToit } from './achats';
 import { facteurMeteo } from './alea';
 import { appareilDuFoyer, consommationDuJour, echangesDuJour, pasCreux, productionDuJour, repartirProduction } from './energie';
 import { accepter } from './famille';
@@ -17,7 +17,7 @@ export function coutsAppareil(etat: Etat, heures: Heures, a: Appareil, mode: Cho
   const saison = saisonDuTour(etat.tour);
   const f = foyerDe(etat.foyer);
   const creux = pasCreux(etat.foyer, saison);
-  const facteur = facteurMeteo(saison, etat.prevision.meteo, etat.evenement?.type ?? null) * (etat.interne.santePanneaux ?? 1);
+  const facteur = facteurMeteo(saison, etat.prevision.meteo, etat.evenement?.type ?? null) * rendementToit(etat);
   const production = repartirProduction(saison, productionDuJour(saison, etat.puissance, facteur));
   const facture = (conso: ReturnType<typeof consommationDuJour>): number => {
     const j = echangesDuJour(production, conso, creux, etat.batterie, mode);

@@ -17,15 +17,15 @@ export interface Defi {
 }
 interface Seuils { argent: number; soleil: number; maison: { titre: string; max: number; compte: (b: Bilan) => boolean; mot: string } }
 
-const froide = { titre: 'Pas une seule douche froide', max: 0, compte: (b: Bilan) => b.douches.some((d) => d.eau === 'froide'), mot: 'avec une douche froide' };
+const froide = { titre: 'Une seule saison de douche froide, pas plus', max: 1, compte: (b: Bilan) => b.douches.some((d) => d.eau === 'froide'), mot: 'avec une douche froide' };
 const reveil = (titre: string, max: number, qui: string | null) => ({
   titre, max, mot: 'de sommeil gâché',
   compte: (b: Bilan) => bruit(b.foyer, b.heures.machine).some((x) => qui === null || x.qui === qui),
 });
 const SEUILS_DEFIS: Record<'martin' | 'weber' | 'diallo', Seuils> = {
-  martin: { argent: 5000, soleil: 0.3, maison: froide },
-  weber: { argent: 4000, soleil: 0.45, maison: reveil('Le sommeil protégé, sieste comprise : 3 saisons ratées au plus', 3, null) },
-  diallo: { argent: 3500, soleil: 0.3, maison: reveil('Laisse dormir Awa : 3 saisons ratées au plus', 3, 'Awa') },
+  martin: { argent: 4500, soleil: 0.3, maison: froide },
+  weber: { argent: 3000, soleil: 0.42, maison: reveil('Le sommeil protégé, sieste comprise : 3 saisons ratées au plus', 3, null) },
+  diallo: { argent: 2500, soleil: 0.3, maison: reveil('Laisse dormir Awa : 3 saisons ratées au plus', 3, 'Awa') },
 };
 
 const euros = (n: number): string => `${n < 0 ? '\u2212' : '+'}\u00a0${String(Math.abs(Math.round(n))).replace(/\B(?=(\d{3})+$)/g, '\u202f')}\u00a0€`;

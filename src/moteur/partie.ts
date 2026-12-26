@@ -1,7 +1,7 @@
 // Déroulé de la partie : état de départ, choix par défaut, un tour.
 import { DONNEES } from '../donnees';
 import { effetEvenement, tirerEvenement, vivre } from '../evenements/index';
-import { achatRefuse, preparer } from './achats';
+import { achatRefuse, preparer, rendementToit } from './achats';
 import { aleaDuTour, facteurMeteo, meteoDuTour } from './alea';
 import { appareilsReference, compterEuros, factureReference, fraisVente, type Prix } from './economie';
 import { douchesDuJour } from './eau';
@@ -102,7 +102,7 @@ export function jouer(etat: Etat, choix: Choix, options: { phrase?: boolean } = 
 
   // 2. La journée.
   const meteo = meteoDuTour(graine, tour, saison, typeEvenement).reelle;
-  const facteur = facteurMeteo(saison, meteo, typeEvenement) * (e.interne.santePanneaux ?? 1) * (effet?.facteurProduction ?? 1);
+  const facteur = facteurMeteo(saison, meteo, typeEvenement) * rendementToit(e) * (effet?.facteurProduction ?? 1);
   const production = repartirProduction(saison, productionDuJour(saison, e.puissance, facteur));
   const prix: Prix = { plein: e.prixPlein, creux: e.prixCreux, vente: e.prixVente };
   const { foyer, temoin } = e;

@@ -2,7 +2,7 @@
 import { FOYERS, NB_TOURS, jouer, nouvellePartie } from '../moteur';
 import type { Choix, Etat, FoyerId } from '../moteur/types';
 
-const CLE = 'dans-le-vert:partie:5';
+const CLE = 'dans-le-vert:partie:6';
 /** Une partie finie, reprise à partir d'un de ses tours pour essayer autre chose. */
 export interface Reprise { tour: number; score: number }
 export interface Partie { foyer: FoyerId; graine: number; choix: Choix[]; reprise?: Reprise }

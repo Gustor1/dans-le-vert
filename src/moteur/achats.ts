@@ -27,6 +27,9 @@ export function coutAchat(etat: Etat, achat: Achat): number {
   }
 }
 
+/** Ce que donnent les panneaux par rapport à des neufs en plein soleil : leur âge, et l'ombre de l'arbre. */
+export const rendementToit = (etat: Etat): number => (etat.interne.santePanneaux ?? 1) * (etat.interne.ombre ?? 1);
+
 const euros = (n: number): string => `${Math.abs(Math.round(n)).toLocaleString('fr-FR')} €`;
 const ans = (tours: number): string => { const n = Math.max(1, Math.ceil(tours / 2)); return `${n}\u00a0an${n > 1 ? 's' : ''}`; };
 const usee = (etat: Etat): number => (etat.batterieNeuve > 0 ? etat.batterie / etat.batterieNeuve : 1);
@@ -148,6 +151,7 @@ export function preparer(etat: Etat, choix: Pick<Choix, 'achats' | 'evenement'>)
     e.prixCreux *= 1 + effet.hausseprix;
     if (effet.batterieRemplacee) renouvelerBatterie(e); else e.batterie *= effet.facteurBatterie;
     if (effet.onduleurNeuf) e.onduleurPose = e.tour;
+    if (effet.ombre !== 1) e.interne.ombre = effet.ombre;
     if (effet.puissance) ajouterPanneaux(e, effet.puissance);
     if (effet.batterieAjoutee) ajouterBatterie(e, effet.batterieAjoutee);
     if (effet.gestes.length) e.foyer = ajouter(e.foyer, ...effet.gestes);

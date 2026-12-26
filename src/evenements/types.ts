@@ -17,6 +17,8 @@ export interface EffetEvenement {
   onduleurNeuf: boolean;
   /** kWc de panneaux ajoutés (ou perdus) pour de bon, et kWh de batterie ajoutés. */
   puissance: number;
+  /** Multiplie la production, de façon DURABLE : un arbre qu'on ne taille pas. */
+  ombre: number;
   batterieAjoutee: number;
   /** Changements DURABLES de ta maison seulement (voir CHANGEMENTS dans moteur/foyers.ts). La maison témoin ne les a pas. */
   gestes: readonly string[];
@@ -26,5 +28,5 @@ export interface EffetEvenement {
 
 export const EFFET_NEUTRE: Readonly<EffetEvenement> = {
   facteurProduction: 1, facteurConsoSoir: 1, hausseprix: 0, facteurBatterie: 1, batterieRemplacee: false,
-  onduleurNeuf: false, puissance: 0, batterieAjoutee: 0, gestes: [], cout: 0,
+  onduleurNeuf: false, puissance: 0, ombre: 1, batterieAjoutee: 0, gestes: [], cout: 0,
 };

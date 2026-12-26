@@ -74,13 +74,17 @@ const LIGNES: Record<Cle, { nom: string; valeur: (n: number) => string }> = {
   frigoNeuf: { nom: 'Frigo neuf courant, en un an', valeur: kwh },
   frigoSobre: { nom: 'Frigo neuf très sobre, en un an', valeur: kwh },
   piscine: { nom: 'Pompe d’une petite piscine, en un an', valeur: kwh },
+  clim: { nom: 'Climatisation fixe, en un an', valeur: kwh },
+  veloCent: { nom: 'Vélo électrique, pour 100 km', valeur: kwh },
+  voitureCent: { nom: 'Voiture électrique, pour 100 km', valeur: kwh },
+  elagage: { nom: 'Élagage d’un arbre', valeur: eurosRonds },
 };
 const GROUPES: { titre: string; cles: Cle[]; regles?: Regle[] }[] = [
   { titre: 'Les prix du courant', cles: ['prixPlein', 'prixCreux', 'abonnement', 'prixVente', 'fraisVente', 'haussePrix', 'indexationVente'] },
   { titre: 'Les règles et les habitudes', cles: [], regles: ['annexeCre', 'faqCre', 'heuresCreuses2026', 'courbes', 'bruit'] },
-  { titre: 'Le prix du matériel', cles: ['coutKit', 'coutPose3', 'coutPose6', 'coutPanneaux', 'coutBatterie', 'coutPilotage', 'coutOnduleur', 'provisionOnduleur', 'coutVisite', 'coutThermo', 'coutBallon', 'franchise', 'pommeau'], regles: ['batterie'] },
+  { titre: 'Le prix du matériel', cles: ['coutKit', 'coutPose3', 'coutPose6', 'coutPanneaux', 'coutBatterie', 'coutPilotage', 'coutOnduleur', 'provisionOnduleur', 'coutVisite', 'coutThermo', 'coutBallon', 'franchise', 'elagage', 'pommeau'], regles: ['batterie'] },
   { titre: 'Le soleil et l’usure', cles: ['productionAnnuelle', 'partEte', 'usurePanneaux', 'viePanneaux', 'vieOnduleur', 'vieOnduleurMoyenne', 'vieBatterie', 'usureBatterie', 'rendementBatterie'] },
-  { titre: 'Ce que la maison consomme', cles: ['consommationAnnuelle', 'ballon', 'puissanceBallon', 'copThermo', 'doucheLongue', 'machine', 'voiture', 'frigo', 'frigoNeuf', 'frigoSobre', 'piscine'] },
+  { titre: 'Ce que la maison consomme', cles: ['consommationAnnuelle', 'ballon', 'puissanceBallon', 'copThermo', 'doucheLongue', 'machine', 'voiture', 'frigo', 'frigoNeuf', 'frigoSobre', 'piscine', 'clim', 'veloCent', 'voitureCent'] },
 ];
 /** Affichés pour situer, jamais lus par le calcul. */
 const REPERES: ReadonlySet<Cle> = new Set<Cle>(['viePanneaux', 'vieOnduleur', 'vieBatterie', 'ballon', 'consommationAnnuelle']);
@@ -243,6 +247,7 @@ function leSoleil(): string {
     <p>L’onduleur rend le courant des panneaux utilisable à la maison. Dans le jeu, il lâche <strong>entre 10 et 15\u00a0ans</strong>, et chaque visite d’entretien lui donne 2\u00a0ans de plus. En vrai, près de 2 sur 3 marchent encore sans panne après 15\u00a0ans. Attendre une saison pour comparer les devis baisse le prix de ${pourcent(h.remiseDevis)}. C’est un choix du jeu.</p>
     <p>Canicule, hiver gris : ça existe, mais la date et la force sont choisies pour le jeu. Un hiver gris retire ${pourcent(1 - h.productionGris)} de production.</p>
     <p>La grêle, la poussière et le vendeur à la porte existent aussi. Mais leurs dates sont tirées au sort, et deux chiffres sont <strong>choisis par nous</strong> : des panneaux sales produisent ${pourcent(1 - h.productionSale, 0)} de moins le temps d’une saison, et le vendeur demande ${nombre(h.facteurDemarcheur)}\u00a0fois le vrai prix.</p>
+    <p>La batterie à moitié prix est une promotion inventée. L’arbre qui fait de l’ombre retire ${pourcent(1 - h.ombre, 0)} de production : c’est aussi <strong>notre choix</strong>, car en vrai la perte va de presque rien à plus de la moitié, selon l’ombre et le câblage.</p>
     <h3>La vie de la famille</h3>
     <p>Un bébé, un ado sous la douche, un parent qui travaille à la maison : la consommation change pour de bon. Les ordres de grandeur sont plausibles, mais ce sont <strong>nos hypothèses</strong>. L’écart de prix entre un frigo courant et un frigo très sobre (${eurosRonds(h.surcoutFrigo)}) en est une aussi.</p>
     <p>Ta facture est toujours comparée à celle de la même famille, à la même époque, sans panneaux et sans gestes. À la fin, le jeu sépare l’argent du soleil et celui des gestes, car étendre le linge rapporte aussi sans panneaux.</p>

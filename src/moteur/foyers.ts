@@ -143,6 +143,7 @@ function part(f: Foyer, qui: string): Foyer {
     porteParole: { machine: parole('machine', dormeur), ballon: parole('ballon', baigneur), voiture: parole('voiture', gens[0]!) },
   };
 }
+const PART_VELO = 0.2;
 const lave = (f: Foyer, n: number): Foyer => ({ ...f, kwhMachine: f.kwhMachine * n });
 /** Part de la machine qui vient du sèche-linge, d'après les moyennes de l'ADEME : 181 kWh sur 413. */
 const SECHE_LINGE = 181 / 413;
@@ -189,6 +190,10 @@ const CHANGEMENTS: Record<string, (f: Foyer) => Foyer> = {
   radiateur: (f) => poser(f, { hiver: 2.5 }, 14, 18),
   'jeux-jour': (f) => poser(f, toute(0.9), 14, 18),
   'jeux-soir': (f) => poser(f, toute(0.9), 20, 24),
+  clim: (f) => poser(f, { ete: DONNEES.clim.valeur / 214 }, 13, 22),
+  // un trajet en voiture sur cinq se fait à vélo
+  velo: (f) => poser({ ...f, kwhVoitureParAn: f.kwhVoitureParAn * (1 - PART_VELO) },
+    toute((f.kwhVoitureParAn * PART_VELO * DONNEES.veloCent.valeur) / DONNEES.voitureCent.valeur / 365), 0, 24),
   thermo: (f) => ({ ...f, cop: DONNEES.copThermo.valeur }),
 };
 

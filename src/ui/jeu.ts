@@ -1,8 +1,9 @@
 // Enchaîne les écrans : titre, matin, journée, soir, fin. Aucun calcul d'énergie ici.
-import { ARRETS, FOYERS, TOURS_POINT, TOUR_DEFIS, defis, foyerDe, LISTE_FOYERS, NB_TOURS, TOUR_INVESTIR, accepter, anneeDuTour, appareilDuFoyer, choixParDefaut, coutsAppareil, jouer, nouvellePartie, preparer, recouvrement, saisonDuTour, soucheDe } from '../moteur';
+import { ARRETS, FOYERS, TOURS_POINT, TOUR_DEFIS, aVecu, defis, foyerDe, LISTE_FOYERS, NB_TOURS, TOUR_INVESTIR, accepter, anneeDuTour, appareilDuFoyer, choixParDefaut, coutsAppareil, jouer, nouvellePartie, preparer, recouvrement, saisonDuTour, soucheDe } from '../moteur';
 import type { Appareil, Bilan, Choix, Etat, FluxPeriode, FoyerId, ModeBatterie } from '../moteur/types';
 import { suiteEvenement } from '../evenements';
 import { creerScene } from '../scene';
+import type { VueMaison } from '../scene/types';
 import { sons } from '../son';
 import { creerCompteur } from './compteur';
 import { creerFamille } from './famille';
@@ -27,6 +28,13 @@ const REVIENNENT: readonly string[] = ['canicule', 'hiver-gris', 'hausse-prix', 
 /** Une nouveauté par tour. La voiture, elle, arrive quand le moteur le décide. */
 const TOUR_BALLON = 1, TOUR_BATTERIE = 2;
 type Phase = 'titre' | 'foyer' | 'evenement' | 'defis' | 'matin' | 'journee' | 'soir' | 'avance';
+
+/** Ce qu'on voit de la maison. `cle` : l'événement du matin, dont l'objet est déjà là quand on en parle. */
+const vueMaison = (e: Etat, cle?: string): VueMaison => ({
+  panneaux: e.panneaux, batterie: e.batterieNeuve, pilotage: e.pilotage, voiture: e.voiture,
+  arbre: cle === 'arbre' || (e.interne.ombre ?? 1) < 1, clim: aVecu(e.foyer, 'clim'),
+  velo: cle === 'velo' || e.historique.some((b) => b.choix.evenement?.startsWith('velo-')),
+});
 
 export function lancerJeu(racine: HTMLElement): void {
   racine.innerHTML = `
@@ -88,7 +96,7 @@ export function lancerJeu(racine: HTMLElement): void {
     boutonSon.setAttribute('aria-pressed', String(sons.actif));
   }
   function maison(anime = false): void {
-    scene.reglerMaison({ panneaux: etat.panneaux, batterie: etat.batterieNeuve, pilotage: etat.pilotage, voiture: etat.voiture }, anime);
+    scene.reglerMaison(vueMaison(etat, etat.evenement?.cle), anime);
   }
   function decor(): void {
     scene.reglerMatin(saisonDuTour(etat.tour), etat.prevision.meteo);
@@ -390,8 +398,9 @@ export function lancerJeu(racine: HTMLElement): void {
     garderPartie();
 
     afficher('journee', panneauJournee(bilan), false);
-    if (bilan.choix.achats.length || etat.panneaux !== avant.panneaux) {
-      scene.reglerMaison({ panneaux: etat.panneaux, batterie: etat.batterieNeuve, pilotage: etat.pilotage, voiture: voitureAvant }, true);
+    const achete = bilan.choix.achats.length > 0 || etat.panneaux !== avant.panneaux || etat.batterieNeuve !== avant.batterieNeuve;
+    if (achete || bilan.choix.evenement) scene.reglerMaison({ ...vueMaison(etat), voiture: voitureAvant }, true);
+    if (achete) {
       sons.jouer('achat');
     } else {
       sons.jouer('journee');

@@ -67,6 +67,15 @@ describe('tirage sur 150 parties', () => {
     }
   });
 
+  it('change d\'histoires et d\'ordre d\'une partie à l\'autre', () => {
+    for (const f of IDS) {
+      const recits = parties.filter((p) => p.fin.foyer.startsWith(f)).map((p) => p.tires.filter((x) => x.e.type === 'vie').map((x) => x.e.cle).join());
+      expect(new Set(recits).size, f).toBeGreaterThanOrEqual(f === 'diallo' ? 5 : 8);
+    }
+    for (const x of tous.filter((t) => t.e.cle === 'velo')) expect(x.avant.voiture).toBe(true);
+    for (const cle of ['frigo', 'clim', 'velo']) expect(tous.filter((t) => t.e.cle === cle).length, cle).toBeGreaterThan(30);
+  });
+
   it('ne laisse jamais une panne disparaître sans réparation', () => {
     for (const { tires } of parties) tires.forEach((a, i) => {
       if (a.choisi !== 'panne-attendre' || a.tour === 39) return;
@@ -90,13 +99,15 @@ describe('tirage sur 150 parties', () => {
   });
 
   it('montre tous les types et limite ce qui doit rester rare', () => {
-    expect([...new Set(tous.map((x) => x.e.type))].sort()).toEqual(['batterie-vieillit', 'canicule', 'chauffe-eau', 'demarcheur', 'grele', 'hausse-prix', 'hiver-gris', 'panne', 'salissure', 'vie']);
+    expect([...new Set(tous.map((x) => x.e.type))].sort()).toEqual(['batterie-vieillit', 'canicule', 'chauffe-eau', 'demarcheur', 'grele', 'hausse-prix', 'hiver-gris', 'ombre', 'panne', 'promo', 'salissure', 'vie']);
     for (const { tires } of parties) {
       const n = (type: string) => tires.filter((x) => x.e.type === type).length;
       expect(n('hausse-prix')).toBeLessThanOrEqual(2);
       expect(n('salissure')).toBeLessThanOrEqual(2);
       expect(n('demarcheur')).toBeLessThanOrEqual(1);
       expect(n('grele')).toBeLessThanOrEqual(1);
+      expect(n('promo')).toBeLessThanOrEqual(1);
+      expect(n('ombre')).toBeLessThanOrEqual(1);
     }
   });
 
@@ -183,6 +194,31 @@ describe('dilemmes', () => {
     };
     expect(perte(1.5)).toBeGreaterThan(remise(1.5));
     expect(perte(9)).toBeLessThan(remise(9));
+  });
+  /** Compte final selon la réponse, tout le reste étant pareil. */
+  const finir = (depart: Etat, reponse: string): number => {
+    let e = jouer(depart, { ...choixParDefaut(depart), evenement: reponse }, { phrase: false }).etat;
+    while (e.tour < 40) e = jouer(e, choixParDefaut(e), { phrase: false }).etat;
+    return e.compte;
+  };
+  it('batterie en promo et arbre : la bonne réponse dépend du toit', () => {
+    const ecarts = { promo: [[], []] as number[][], arbre: [[], []] as number[][] };
+    for (let g = 1; g <= 60; g++) for (const grand of [0, 1]) {
+      let e = nouvellePartie(g, 'martin');
+      while (e.tour < 40) {
+        if (e.evenement?.cle === 'promo') ecarts.promo[grand]!.push(finir(e, 'promo-oui') - finir(e, 'promo-non'));
+        if (e.evenement?.cle === 'arbre') ecarts.arbre[grand]!.push(finir(e, 'arbre-tailler') - finir(e, 'arbre-laisser'));
+        const c = choixParDefaut(e);
+        const achats: Achat[] = e.tour === 3 ? (grand ? ['panneau', 'panneau'] : ['kit']) : [];
+        e = jouer(e, { ...c, achats }, { phrase: false }).etat;
+      }
+    }
+    const m = (l: number[]) => l.reduce((a, b) => a + b, 0) / l.length;
+    expect(m(ecarts.promo[0]!)).toBeLessThan(0);
+    expect(m(ecarts.promo[1]!)).toBeGreaterThan(0);
+    // Un petit toit utilise tout son soleil : l'ombre lui coûte cher. Un grand perd surtout du surplus, vendu presque rien.
+    expect(m(ecarts.arbre[0]!)).toBeGreaterThan(0);
+    expect(m(ecarts.arbre[1]!)).toBeLessThan(0);
   });
   it('batterie : ménager gagne tôt, continuer à fond gagne tard', () => {
     // capacité cumulée jusqu'au tour 40, elle lâche environ 6 tours plus tard

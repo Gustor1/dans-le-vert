@@ -88,7 +88,7 @@ export function panneauMatin(etat: Etat, choix: Choix, r: ReglagesMatin, depense
 
 export function panneauEvenement(etat: Etat, e: Evenement): string {
   return `
-    <header class="enseigne">${e.type === 'vie' ? `<span class="recit-portrait" aria-hidden="true">${portrait(etat.foyer)}</span>` : pictos.alerte}<div>
+    <header class="enseigne">${e.type === 'vie' ? `<span class="recit-portrait" aria-hidden="true">${portrait(etat.foyer)}</span>` : e.type === 'promo' ? pictos.batterie : e.type === 'ombre' ? pictos.panneau : pictos.alerte}<div>
       <h2 tabindex="-1">${txt(e.titre)}</h2><p>${nomSaison(saisonDuTour(etat.tour))}, année ${anneeDuTour(etat.tour)}</p>
     </div></header>
     <p class="recit">${txt(e.texte)}</p>

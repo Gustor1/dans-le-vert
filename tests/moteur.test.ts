@@ -7,7 +7,7 @@ import { appareilDuFoyer, consommationDuJour, echangesDuJour, pasCreux, producti
 import { FREQUENCE_EXTREME, JOURS, PROBA_METEO } from '../src/moteur/hypotheses';
 import {
   achatRefuse, foyerDe, LIMITE_DETTE, LISTE_FOYERS, NB_TOURS, PUISSANCE_MAX, SOLEIL, accepter, bruit, choixParDefaut, confort, dansPlages, direHeure,
-  coutsAppareil, douchesDuJour, empechement, humeur, jouer, nouvellePartie, offres, penible, recouvrement, rentabilite, voitureLa,
+  coutsAppareil, douchesDuJour, empechement, humeur, jouer, nouvellePartie, offres, penible, preparer, recouvrement, rentabilite, voitureLa,
   type Appareil, type Bilan, type Choix, type Etat, type Evenement, type FluxPeriode, type FoyerId, type Heure, type ModeBatterie,
   type Saison, type TotauxEnergie,
 } from '../src/moteur/index';
@@ -310,7 +310,7 @@ describe('partie', () => {
           if (o.possible) expect(e.compte - o.cout).toBeGreaterThanOrEqual(LIMITE_DETTE);
           else { refus++; expect(() => tour(e, { ...choixParDefaut(e), achats: [o.achat] })).toThrow(/Achat impossible/); }
         }
-        e = tour(e, { ...choixParDefaut(e), achats: offres(e).filter((o) => o.possible).slice(0, 1).map((o) => o.achat) }).etat;
+        e = tour(e, { ...choixParDefaut(e), achats: offres(preparer(e, { achats: [], evenement: choixParDefaut(e).evenement }).etat).filter((o) => o.possible).slice(0, 1).map((o) => o.achat) }).etat;
         expect(e.puissance).toBeLessThanOrEqual(PUISSANCE_MAX);
         expect(e.batterie).toBeLessThanOrEqual(e.batterieNeuve);
         expect(e.panneaux).toBe(e.puissance * 2);

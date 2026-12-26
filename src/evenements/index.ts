@@ -2,7 +2,7 @@
 // Tout le passé se lit dans etat.historique[i].choix.evenement (id de l'option choisie).
 import { DONNEES } from '../donnees';
 import { aVecu, ajouter, foyerDe } from '../moteur/foyers';
-import type { Etat, Evenement, FoyerId, OptionEvenement, Souche, TypeEvenement } from '../moteur/types';
+import type { Etat, Evenement, FoyerId, OptionEvenement, Souche, TotauxEnergie, TypeEvenement } from '../moteur/types';
 import { EFFET_NEUTRE, type EffetEvenement } from './types';
 
 export type { EffetEvenement } from './types';
@@ -45,6 +45,10 @@ export const HYPOTHESES = {
   /** Le vendeur à la porte demande deux fois le prix d'un installateur. */
   facteurDemarcheur: 2,
   coutPlaid: 25,
+  /** Batterie en promotion. */
+  promo: 0.5,
+  /** L'arbre a poussé : son ombre passe sur le toit l'après-midi. Les pertes réelles varient énormément. */
+  ombre: 0.8,
 } as const;
 
 /** Âge (tours) à partir duquel la batterie fatigue : 12 ans. */
@@ -71,21 +75,26 @@ const resteAJouer = (tour: number): string => {
   return `${ans}\u00a0an${ans > 1 ? 's' : ''}`;
 };
 
+/** La journée type de l'été dernier : de quoi savoir si on a du soleil en trop. */
+const dernierEte = (etat: Etat): TotauxEnergie | undefined => [...etat.historique].reverse().find((b) => b.saison === 'ete')?.jour;
+
 function scenario(cle: string, etat: Etat): Scenario {
   const h = HYPOTHESES;
   const ete = etat.tour % 2 === 0;
   switch (cle) {
-    case 'canicule':
+    case 'canicule': {
+      const qui = foyerDe(etat.foyer).sommeil[0]?.qui ?? 'La famille', dejaClim = aVecu(etat.foyer, 'clim');
       return {
         titre: 'Canicule',
-        texte: `Grand soleil, même si tes panneaux trop chauds produisent un peu moins bien. ${foyerDe(etat.foyer).sommeil[0]?.qui ?? 'La famille'} étouffe et dort mal.`,
+        texte: `Grand soleil, même si tes panneaux trop chauds produisent un peu moins bien. ${dejaClim ? `La nuit, clim éteinte, ${qui} dort mal` : `${qui} étouffe et dort mal`}.`,
         issues: [
-          { id: 'canicule-clim', titre: 'Sortir la clim', detail: 'La maison est fraîche, mais la clim est gourmande le soir.',
+          { id: 'canicule-clim', titre: dejaClim ? 'La clim, la nuit aussi' : 'Sortir la clim', detail: 'La maison est fraîche, mais la clim est gourmande le soir.',
             effet: { facteurProduction: h.productionCanicule, facteurConsoSoir: h.soirClim } },
           { id: 'canicule-ventilateur', titre: 'Acheter un ventilateur', detail: `${euros(h.coutVentilateur)}, très peu de courant, mais il fait encore chaud.`,
             effet: { facteurProduction: h.productionCanicule, facteurConsoSoir: h.soirVentilateur, cout: h.coutVentilateur } },
         ],
       };
+    }
     case 'hiver-gris':
       return {
         titre: 'Hiver gris',
@@ -192,6 +201,36 @@ function scenario(cle: string, etat: Etat): Scenario {
         ],
       };
     }
+    case 'promo': {
+      const plein = PROMO_KWH * DONNEES.coutBatterie.valeur, cout = plein * h.promo;
+      const vendu = dernierEte(etat)?.vendue ?? 0;
+      return {
+        titre: 'Batterie à moitié prix',
+        texte: `« Ce mois-ci, ${PROMO_KWH} kWh de batterie de plus pour ${euros(cout)} au lieu de ${euros(plein)}, pose comprise. » Une affaire pour ta maison ?`,
+        issues: [
+          { id: 'promo-non', titre: 'Laisser passer', detail: vendu < 0.5 ? 'L\'été dernier, presque tout ton soleil a déjà servi.'
+            : `L'été dernier, ${vendu.toFixed(1).replace('.0', '').replace('.', ',')} kWh de soleil par jour partaient au réseau.`,
+            suite: 'Une batterie, même en promo, ne vaut que le soleil en trop qu\'elle peut garder' },
+          { id: 'promo-oui', titre: 'En profiter', detail: `${euros(cout)}. Il reste ${resteAJouer(etat.tour)} pour la rembourser.`,
+            effet: { cout, batterieAjoutee: PROMO_KWH }, suite: 'Même à moitié prix, ta nouvelle batterie ne rapporte que les jours où elle se remplit' },
+        ],
+      };
+    }
+    case 'arbre': {
+      const cout = DONNEES.elagage.valeur, perte = `${Math.round((1 - h.ombre) * 100)} %`;
+      const jour = dernierEte(etat), part = jour?.produite ? Math.round((100 * jour.vendue) / jour.produite) : 0;
+      return {
+        titre: 'Un arbre fait de l\'ombre',
+        texte: `Il a bien poussé depuis la pose. L'après-midi, son ombre passe sur tes panneaux : environ ${perte} de soleil en moins, pour de bon.`,
+        issues: [
+          { id: 'arbre-tailler', titre: 'Le faire élaguer', detail: `${euros(cout)}. Tout ton soleil revient, pour ${resteAJouer(etat.tour)}.`, effet: { cout },
+            suite: 'Le soleil est revenu sur ton toit : utilisé chez toi il vaut cher, vendu presque rien' },
+          { id: 'arbre-laisser', titre: 'Garder l\'ombre', detail: part < 5 ? 'Rien à payer. Mais l\'été dernier, tu utilisais presque tout ton soleil.'
+            : `Rien à payer. L'été dernier, ${part} % de ton soleil partaient au réseau.`, effet: { ombre: h.ombre },
+            suite: `Tes panneaux produisent ${perte} de moins : tu perds surtout si ce soleil servait à la maison` },
+        ],
+      };
+    }
     case 'ballon': {
       const ecart = DONNEES.coutThermo.valeur - DONNEES.coutBallon.valeur;
       return {
@@ -213,7 +252,7 @@ function scenario(cle: string, etat: Etat): Scenario {
   }
 }
 
-const KWC_PANNEAU = 0.5;
+const KWC_PANNEAU = 0.5, PROMO_KWH = 2;
 /** Ce que propose le vendeur à la porte. */
 const PACK = { puissance: 1, batterie: 2 };
 
@@ -337,6 +376,22 @@ const VIE: Record<string, Vie> = {
   },
   'depart-moussa': { titre: 'Moussa prend un studio', faits: ['depart-moussa'], change: true, texte: 'Apprentissage dans une autre ville. Moins de douches, moins d\'écrans, moins de lessives.', issues: linge('Moussa') },
   // pour tous
+  clim: {
+    titre: 'Et si on prenait une clim ?',
+    texte: 'Les étés sont de plus en plus chauds. L\'appareil se paierait à part : ici, on ne compte que son courant.',
+    issues: [
+      { id: 'clim-volets', titre: 'Fermer les volets', detail: 'Fenêtres ouvertes la nuit. Il fait quand même chaud.', suite: 'Volets fermés le jour, fenêtres ouvertes la nuit : de la fraîcheur gagnée sans un kWh' },
+      { id: 'clim-oui', titre: 'Installer une clim', detail: 'Elle tourne l\'été, de 13 h à 22 h.', effet: { gestes: ['clim'] }, suite: 'La clim tourne quand il fait beau : ton soleil la paie l\'après-midi, le réseau prend le relais le soir' },
+    ],
+  },
+  velo: {
+    titre: 'Des vélos électriques',
+    texte: 'La famille s\'est offert des vélos électriques. Leur prix ne compte pas ici. Vont-ils remplacer un peu la voiture ?',
+    issues: [
+      { id: 'velo-dimanche', titre: 'Pour les balades', detail: 'Le dimanche, pour le plaisir.', suite: 'Recharger un vélo électrique coûte quelques centimes : ta facture ne bouge pas' },
+      { id: 'velo-trajets', titre: 'Pour les petits trajets', detail: 'La voiture sort moins, mais il faut pédaler.', effet: { gestes: ['velo'] }, suite: 'Pour un même trajet, le vélo consomme environ 20 fois moins que la voiture : ta recharge fond' },
+    ],
+  },
   frigo: {
     titre: 'Le frigo rend l\'âme', faits: ['frigo-neuf'],
     texte: 'Il tourne jour et nuit : c\'est l\'appareil le plus régulier de la maison. Un modèle courant se rachète de toute façon, il ne compte pas ici.',
@@ -348,22 +403,57 @@ const VIE: Record<string, Vie> = {
   },
 };
 
+interface Rendez { cle: string; tour: number; ete?: boolean }
 /** Quand la vie frappe à la porte : à partir de ce tour, dans l'année qui suit. */
-const CALENDRIER: Record<Souche, readonly { cle: string; tour: number; ete?: boolean }[]> = {
-  martin: [{ cle: 'tele', tour: 5 }, { cle: 'bebe', tour: 8 }, { cle: 'frigo', tour: 11 }, { cle: 'piscine', tour: 14, ete: true }, { cle: 'ado', tour: 18 }, { cle: 'ballon', tour: 24 }, { cle: 'depart-lili', tour: 30 }],
-  weber: [{ cle: 'petits', tour: 5 }, { cle: 'atelier', tour: 8 }, { cle: 'frigo', tour: 11 }, { cle: 'radiateur', tour: 13, ete: false }, { cle: 'claire', tour: 18 }, { cle: 'ballon', tour: 24 }, { cle: 'depart-claire', tour: 30 }],
-  diallo: [{ cle: 'jeux', tour: 5 }, { cle: 'jour', tour: 8 }, { cle: 'frigo', tour: 11 }, { cle: 'binta', tour: 14 }, { cle: 'douches', tour: 18 }, { cle: 'ballon', tour: 24 }, { cle: 'depart-moussa', tour: 29 }],
+const CALENDRIER: Record<Souche, readonly Rendez[]> = {
+  martin: [{ cle: 'bebe', tour: 8 }, { cle: 'ado', tour: 18 }, { cle: 'ballon', tour: 24 }, { cle: 'depart-lili', tour: 30 }],
+  weber: [{ cle: 'claire', tour: 18 }, { cle: 'ballon', tour: 24 }, { cle: 'depart-claire', tour: 30 }],
+  diallo: [{ cle: 'jour', tour: 8 }, { cle: 'binta', tour: 14 }, { cle: 'douches', tour: 18 }, { cle: 'ballon', tour: 24 }, { cle: 'depart-moussa', tour: 29 }],
 };
+/** Ces histoires-là changent de date d'une partie à l'autre, et une seule des COMMUNES arrive par partie. */
+const LIBRES: Record<Souche, { cles: readonly string[]; tours: readonly number[] }> = {
+  martin: { cles: ['tele', 'piscine'], tours: [5, 11, 14] },
+  weber: { cles: ['petits', 'atelier', 'radiateur'], tours: [5, 8, 11, 13] },
+  diallo: { cles: ['jeux'], tours: [5, 11] },
+};
+const COMMUNES = ['frigo', 'clim', 'velo'] as const;
+const SAISON_DE: Record<string, boolean> = { piscine: true, clim: true, radiateur: false };
+
+/** Un entier entre 0 et n - 1, propre à cette partie. */
+const tirage = (graine: number, sel: number, n: number): number => {
+  let x = Math.imul((graine | 0) ^ Math.imul(sel, 0x9e3779b1), 0x85ebca6b);
+  x = Math.imul(x ^ (x >>> 15), 0xc2b2ae35);
+  return ((x ^ (x >>> 13)) >>> 0) % n;
+};
+const calendriers = new Map<string, readonly Rendez[]>();
+function calendrier(souche: Souche, graine: number): readonly Rendez[] {
+  const cle = `${souche}${graine}`;
+  let c = calendriers.get(cle);
+  if (!c) {
+    const { cles, tours } = LIBRES[souche];
+    const commune = COMMUNES[tirage(graine, 1, COMMUNES.length)]!;
+    const l: string[] = [...cles, commune];
+    for (let i = l.length - 1; i > 0; i--) { const k = tirage(graine, 1 + i, i + 1); [l[i], l[k]] = [l[k]!, l[i]!]; }
+    // Les vélos remplacent la voiture : ils attendent qu'elle soit là.
+    const v = l.indexOf('velo'), tard = tours.indexOf(11);
+    if (v >= 0 && v < tard) [l[v], l[tard]] = [l[tard]!, l[v]!];
+    c = [...CALENDRIER[souche], ...l.map((x, i): Rendez => ({ cle: x, tour: tours[i]!, ete: SAISON_DE[x] }))].sort((a, b) => a.tour - b.tour);
+    if (calendriers.size > 500) calendriers.clear();
+    calendriers.set(cle, c);
+  }
+  return c;
+}
 
 const OPTIONS_SCENARIOS: Record<string, readonly string[]> = {
   canicule: ['canicule-clim', 'canicule-ventilateur'], 'hiver-gris': ['gris-film', 'gris-rien'], 'hausse-prix': ['prix-veilles', 'prix-laisser'],
   panne: ['panne-reparer', 'panne-attendre'], 'batterie-vieillit': ['batterie-remplacer', 'batterie-menager', 'batterie-garder', 'batterie-finir'],
   salissure: ['sale-pluie', 'sale-perche', 'sale-pro'], grele: ['grele-assurance', 'grele-laisser'],
+  promo: ['promo-non', 'promo-oui'], arbre: ['arbre-tailler', 'arbre-laisser'],
   demarcheur: ['demarcheur-refuser', 'demarcheur-signer'], ballon: ['ballon-classique', 'ballon-thermo'],
   ...Object.fromEntries(Object.entries(VIE).map(([cle, v]) => [cle, v.issues.map((i) => i.id)])),
 };
 const CLE_PAR_OPTION = new Map(Object.entries(OPTIONS_SCENARIOS).flatMap(([cle, ids]) => ids.map((id) => [id, cle] as const)));
-const typeDe = (cle: string): TypeEvenement => (cle in VIE ? 'vie' : cle === 'ballon' ? 'chauffe-eau' : cle as TypeEvenement);
+const typeDe = (cle: string): TypeEvenement => (cle in VIE ? 'vie' : cle === 'ballon' ? 'chauffe-eau' : cle === 'arbre' ? 'ombre' : cle as TypeEvenement);
 
 interface Passe { tour: number; option: string; cle: string }
 const passes = (etat: Etat): Passe[] => etat.historique.flatMap((b) => {
@@ -397,7 +487,7 @@ export function tirerEvenement(etat: Etat, alea: () => number): Evenement | null
   if (dernier?.option === 'panne-attendre' && dernier.tour === t - 1) return creer('panne', etat);
 
   // La vie de la famille : dans l'année prévue, et sans faute à la fin.
-  const vie = CALENDRIER[foyerDe(etat.foyer).souche].find((v) =>
+  const vie = calendrier(foyerDe(etat.foyer).souche, etat.graine).find((v) =>
     t >= v.tour && t < v.tour + 6 && fois(v.cle).length === 0 && (v.ete === undefined || v.ete === ete) && !(v.cle === 'ballon' && aVecu(etat.foyer, 'thermo')));
   if (vie && (t >= vie.tour + 2 || (dernier?.tour !== t - 1 && alea() < 0.5))) return creer(vie.cle, etat);
   if (dernier && dernier.tour >= t - 1) return null;
@@ -415,6 +505,9 @@ export function tirerEvenement(etat: Etat, alea: () => number): Evenement | null
 
   // Les surprises.
   if (t >= 6 && t <= 16 && fois('demarcheur').length === 0 && etat.puissance + PACK.puissance <= 6 && alea() < 0.3) return creer('demarcheur', etat);
+  // Deux occasions dont la bonne réponse dépend du toit et de ce que la maison en fait.
+  if (t >= 9 && t <= 28 && fois('arbre').length === 0 && etat.puissance >= 1 && alea() < 0.15) return creer('arbre', etat);
+  if (t >= 8 && t <= 26 && fois('promo').length === 0 && etat.batterieNeuve + PROMO_KWH <= 10 && alea() < 0.12) return creer('promo', etat);
   if (ete && t >= 12) {
     if (fois('grele').length === 0 && etat.puissance >= 1 && t <= 34 && alea() < 0.12) return creer('grele', etat);
     if (fois('salissure').length < 2 && t - (fois('salissure').at(-1)?.tour ?? -99) >= 8 && t - (etat.visite ?? -99) > 4 && alea() < 0.2) return creer('salissure', etat);

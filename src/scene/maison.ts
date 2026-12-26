@@ -124,6 +124,30 @@ export const boitier = `<g><path stroke="#2A2A3C" stroke-width="1.800" stroke-li
   <path fill="none" stroke="#2A2A3C" stroke-width="4.200" stroke-linecap="round" d="M274 256Q271.500 252 274 248M284 256Q286.500 252 284 248M269.500 259Q265 252 269.500 245M288.500 259Q293 252 288.500 245"/><path fill="none" stroke="#FFF4DC" stroke-width="2" stroke-linecap="round" d="M274 256Q271.500 252 274 248M284 256Q286.500 252 284 248M269.500 259Q265 252 269.500 245M288.500 259Q293 252 288.500 245"/>
   <path fill="#2A2A3C" d="M270 267.500h18v21h-18z"/><path fill="#FFF4DC" d="M271.500 269h15v18h-15z"/><path fill="#1E6F4C" d="M273.500 271h11v7h-11z"/><path stroke="#F4B32C" stroke-width="1.400" fill="none" d="M274.500 276.500l2.500 -3l2 2l4 -3.500"/><circle cx="275.500" cy="283" r="1.500" fill="#D2502B"/><circle cx="280" cy="283" r="1.500" fill="#F4B32C"/><circle cx="284" cy="283" r="1.200" fill="#1E6F4C"/></g>`;
 
+/** Un tilleul derrière la maison, à droite : petit, il dépasse à peine ; grand, il couvre le bout du toit. */
+export function arbre(grand: boolean): string {
+  const place = grand ? 'translate(300 332)' : 'translate(312 332) scale(.62)';
+  return `<g class="sc-objet"><g transform="${place}">
+    <path fill="#5B2E26" d="M-7 0L-5 -120H5L8 0Z"/><path fill="#3E2020" d="M2 0L1 -120H5L8 0Z"/>
+    <g class="sc-ete"><path fill="#2F7A4B" d="M-44 -138C-58 -160 -42 -184 -24 -186C-20 -212 14 -220 24 -200C46 -202 56 -176 46 -160C58 -140 44 -116 22 -118C6 -106 -14 -108 -20 -118C-34 -116 -46 -126 -44 -138Z"/>
+      <path fill="#1C5A3A" d="M46 -160C58 -140 44 -116 22 -118C6 -106 -14 -108 -20 -118C-2 -120 10 -124 18 -134C34 -138 44 -148 46 -160Z"/>
+      <path fill="#57A05B" d="M-36 -156C-38 -170 -28 -178 -18 -176C-14 -194 6 -202 14 -192C2 -190 -2 -182 -4 -172C-18 -174 -26 -168 -36 -156ZM12 -172c6 -8 16 -8 20 -2c-8 0 -14 2 -20 2zM-26 -138c6 -8 16 -8 20 -2c-8 0 -14 2 -20 2z"/></g>
+    <g class="sc-hiver"><path fill="none" stroke="#5B2E26" stroke-width="4.500" stroke-linecap="round" d="M0 -116L-22 -152M0 -116L20 -156M0 -116V-176M-22 -152L-38 -160M-22 -152L-24 -178M20 -156L40 -160M20 -156L22 -186M0 -150L-10 -192M0 -150L10 -198"/>
+      <path fill="none" stroke="#FFFCF2" stroke-width="2" stroke-linecap="round" d="M-3 -121L-24 -154M3 -121L18 -157M-24 -155L-38 -163M21 -159L40 -163"/></g>
+  </g></g>`;
+}
+/** Son ombre, posée sur les panneaux. */
+export const OMBRAGE = `<g transform="${TOIT}"><path fill="#1B2A3C" opacity=".42" d="M171 4V122C160 130 146 122 140 112C124 116 112 102 116 88C100 80 100 58 114 50C112 32 128 18 142 22C148 8 160 2 171 4Z"/></g>`;
+
+export const climatiseur = `<g><path fill="#1C1420" opacity=".4" d="M146 336h32v4h-32z"/><path fill="#5B2E26" d="M149 333h4v5h-4zM170 333h4v5h-4z"/>
+  <path fill="#C9D2CC" d="M146 313h32v21h-32z"/><path fill="#FFF9EA" d="M146 313h32v17h-32z"/><circle cx="157" cy="322.500" r="7" fill="#26355C"/><circle cx="157" cy="322.500" r="2" fill="#FFF4DC"/>
+  <path stroke="#9CCFD0" stroke-width="1.600" stroke-linecap="round" d="M157 317.500v2.500M157 325v2.500M152 322.500h2.500M159.500 322.500h2.500"/><path stroke="#8A9A94" stroke-width="1.300" d="M168 318h7M168 321.500h7M168 325h7"/></g>`;
+
+export const velos = `<g><path fill="#3A4A3A" opacity=".35" d="M66 388C78 384 122 384 132 387C122 392 78 393 66 388Z"/>
+  <g fill="none" stroke="#2A2A3C" stroke-width="2.200"><circle cx="80" cy="377" r="10.500"/><circle cx="117" cy="377" r="10.500"/></g>
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="3"><path stroke="#D2502B" d="M80 377L90 359H109L98 377H80M90 359L98 377M109 359L117 377"/><path stroke="#2A2A3C" d="M109 359L107 351H114M86.500 354.500H94M90 359L89 355"/></g>
+  <path fill="#1E6F4C" stroke="#2A2A3C" stroke-width=".8" d="M94 363.500l8 .5l-3.500 7.500l-3.500 -3z"/><circle cx="98" cy="377" r="2.800" fill="#F4B32C"/><circle cx="80" cy="377" r="1.800" fill="#2A2A3C"/><circle cx="117" cy="377" r="1.800" fill="#2A2A3C"/></g>`;
+
 export function panneau(i: number): string {
   const { u, w } = placePanneau(i);
   return `<g transform="${TOIT} translate(${u.toFixed(1)} ${w.toFixed(1)})"><g class="sc-objet"><path fill="#5E2412" opacity=".6" d="M2.500 3h22.600v33.400H2.500z"/><path fill="#E9EEE6" d="M0 0h22.600v33.400H0z"/><path fill="#223A6B" d="M1.200 1.200h20.200v31H1.200z"/><path fill="#3F64A0" d="M1.200 1.200h12L1.200 20z"/><path stroke="#8FB0CF" stroke-width=".7" d="M8 1.200v31M14.700 1.200v31M1.200 9h20.200M1.200 16.700h20.200M1.200 24.400h20.200"/></g></g>`;
@@ -153,12 +177,13 @@ export function maison(sapinEte: string, sapinHiver: string): string {
   return svg(`
     <path class="sc-ombre" fill="#2B4A3A" opacity=".3" d="M66 325L125 341L290 334L342 333L372 350L300 360L150 366L92 350Z"/>
     <g class="sc-ete">${sapinEte}</g><g class="sc-hiver">${sapinHiver}</g>
+    <g data-lot="arbre"><g>${arbre(false)}</g></g>
     ${CHEMINEE}<g class="sc-ete">${CIGOGNE}</g>
     ${pignon()}${facade()}${APPENTIS}
     <path fill="#8A4A2C" opacity=".45" d="M125 250L291 243V256L125 270Z"/>
     ${toiture()}<g class="sc-ete">${FLEURS}</g><g class="sc-hiver">${NEIGE}</g>
     ${RESEAU}
-    <g data-lot="panneaux"></g><g data-lot="batterie"></g><g data-lot="pilotage"></g><g data-lot="voiture"></g>`, 'sc-maison');
+    <g data-lot="panneaux"></g><g data-lot="ombrage" class="sc-ombrage"></g><g data-lot="clim"></g><g data-lot="batterie"></g><g data-lot="pilotage"></g><g data-lot="velo"></g><g data-lot="voiture"></g>`, 'sc-maison');
 }
 
 export const SILHOUETTE_MAISON = `<path d="M111 122L84 155L58 249L65 325L125 341L290 334L342 333V276L347 270V266L302 252L266 117Z"/><path d="M222 126V93H248V126ZM359.500 171H365V350H359.500ZM347 179H378V188H347Z"/>`;

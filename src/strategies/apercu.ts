@@ -4,7 +4,7 @@ import { facteurMeteo } from '../moteur/alea';
 import { factureReference, fraisVente } from '../moteur/economie';
 import { appareilDuFoyer, consommationDuJour, echangesDuJour, pasCreux, productionDuJour, repartirProduction } from '../moteur/energie';
 import { CONFORT_EVENEMENT, confort, facteurFamille, moralSuivant } from '../moteur/famille';
-import { foyerDe, preparer, JOURS, SOLEIL, empechement, penible, saisonDuTour } from '../moteur/index';
+import { foyerDe, preparer, JOURS, SOLEIL, empechement, penible, rendementToit, saisonDuTour } from '../moteur/index';
 import type { Achat, Appareil, Etat, FoyerId, Heure, Meteo, ModeBatterie, Saison } from '../moteur/index';
 import { APPAREILS, HEURES } from './partie';
 
@@ -29,7 +29,7 @@ export function apercu(etat: Etat, achats: readonly Achat[], evenement: string |
   const effet = evenement === null ? null : effetEvenement(etat, evenement);
   const e = preparer(etat, { achats: [...achats], evenement }).etat;
   const { foyer } = e;
-  const fixe = (e.interne.santePanneaux ?? 1) * (effet?.facteurProduction ?? 1);
+  const fixe = rendementToit(e) * (effet?.facteurProduction ?? 1);
   const cas = (Object.entries(poids) as [Meteo, number][]).filter(([, p]) => p > 0).map(([m, p]) => ({
     p, production: repartirProduction(saison, productionDuJour(saison, e.puissance, facteurMeteo(saison, m, type) * fixe)),
   }));

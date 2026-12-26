@@ -27,6 +27,7 @@ export const CONFORT_EVENEMENT: Record<string, number> = {
   'linge-Lili': -2, 'sac-Lili': 3, 'petits-picnic': 2, 'petits-gateaux': 5, 'atelier-soir': 4, 'atelier-jour': 0, 'froid-plaid': 0, 'froid-radiateur': 4,
   'claire-rien': 2, 'claire-pommeau': 0, 'claire-salut': 1, 'jeux-soir': 4, 'jeux-jour': -2, 'jour-ok': 6, 'binta-plaid': 0, 'binta-radiateur': 4,
   'douches-rien': 2, 'douches-pommeau': 0, 'linge-Moussa': -2, 'sac-Moussa': 3, 'frigo-garage': 2,
+  'clim-volets': -2, 'clim-oui': 6, 'velo-dimanche': 2, 'velo-trajets': 1,
 };
 export const CONFORT_VERT = 10;
 

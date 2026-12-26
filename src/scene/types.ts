@@ -1,5 +1,5 @@
 import type { Bilan, Meteo, Saison } from '../moteur/types';
-export interface VueMaison { panneaux: number; batterie: number; pilotage: boolean; voiture: boolean }
+export interface VueMaison { panneaux: number; batterie: number; pilotage: boolean; voiture: boolean; /** l'arbre du jardin a grandi et fait de l'ombre sur le toit */ arbre?: boolean; clim?: boolean; velo?: boolean }
 export interface Lecture { fini: Promise<void>; passer(): void }
 export interface Scene {
   reglerMaison(m: VueMaison, anime?: boolean): void;

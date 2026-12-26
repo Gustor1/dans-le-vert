@@ -20,7 +20,7 @@ export type Appareil = 'machine' | 'ballon' | 'voiture';
 export type ModeBatterie = 'garder' | 'vendre';
 export type Achat = 'kit' | 'panneau' | 'panneaux-neufs' | 'onduleur' | 'visite' | 'batterie' | 'batterie-neuve' | 'thermo' | 'pilotage';
 export type TypeEvenement = 'canicule' | 'hiver-gris' | 'hausse-prix' | 'panne' | 'batterie-vieillit'
-  | 'vie' | 'chauffe-eau' | 'demarcheur' | 'salissure' | 'grele';
+  | 'vie' | 'chauffe-eau' | 'demarcheur' | 'salissure' | 'grele' | 'promo' | 'ombre';
 
 export interface OptionEvenement { id: string; titre: string; detail: string; cout: number }
 /** `cle` : quel événement précisément (« bebe », « panne »...). `change` : la vie de la maison n'est plus la même, il faut revoir ses heures. */

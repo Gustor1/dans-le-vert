@@ -2,7 +2,7 @@ import './scene.css';
 import type { Bilan, Meteo, Saison } from '../moteur/types';
 import type { Lecture, Scene, VueMaison } from './types';
 import { ciel, etoiles, hasard, H, L, nuage, sapin, SILHOUETTE_TERRAIN, svg, terrain } from './decor';
-import { boitier, coffre, jauge, LUMIERES, maison, panneau, placePanneau, SILHOUETTE_MAISON, SOL_BATTERIE, voiture } from './maison';
+import { arbre, boitier, climatiseur, coffre, jauge, LUMIERES, maison, OMBRAGE, panneau, placePanneau, SILHOUETTE_MAISON, SOL_BATTERIE, velos, voiture } from './maison';
 import { FORMES, NOMS, preparerVolees, trace, type NomFlux, type Volee } from './flux';
 
 export { FORMES as FORMES_FLUX } from './flux';
@@ -319,14 +319,21 @@ export function creerScene(hote: HTMLElement): Scene {
         // un vieillissement léger garde le même niveau affiché
         afficherStock(Math.min(stock, vue.batterie));
       }
-      const simple = (cle: 'pilotage' | 'voiture', dessin: string, x: number, y: number): void => {
-        if (vue[cle] === avant[cle]) return;
+      const simple = (cle: 'pilotage' | 'voiture' | 'clim' | 'velo', dessin: string, x: number, y: number): void => {
+        if (!vue[cle] === !avant[cle]) return;
         const g = lot(cle);
         g.innerHTML = vue[cle] ? `<g class="sc-objet">${dessin}</g>` : '';
         if (vue[cle] && bouge) poser(g, x, y);
       };
       simple('pilotage', boitier, 279, 276);
       simple('voiture', voiture, 300, 368);
+      simple('clim', climatiseur, 162, 322);
+      simple('velo', velos, 98, 368);
+      if (!vue.arbre !== !avant.arbre) {
+        lot('arbre').innerHTML = arbre(!!vue.arbre);
+        lot('ombrage').innerHTML = vue.arbre ? OMBRAGE : '';
+        if (bouge) lot('arbre').querySelector('.sc-objet')!.classList.add('sc-pousse');
+      }
       if (vue.panneaux !== avant.panneaux || vue.batterie !== avant.batterie) calculerTraces();
     },
     reglerMatin(s, prevue) {
