@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DONNEES } from '../src/donnees';
 import { EFFET_NEUTRE, ageFragile, effetEvenement, suiteEvenement } from '../src/evenements';
-import { LISTE_FOYERS, achatRefuse, choixParDefaut, jouer, nouvellePartie } from '../src/moteur';
+import { LIMITE_DETTE, LISTE_FOYERS, aVecu, achatRefuse, choixParDefaut, jouer, nouvellePartie } from '../src/moteur';
 import { JOURS } from '../src/moteur/hypotheses';
 import type { Achat, Bilan, Choix, Etat, Evenement } from '../src/moteur/types';
 
@@ -28,7 +28,7 @@ const bilan = (tour: number, evenement: string | null) =>
   ({ tour, choix: { appareils: { machine: 13, ballon: 13, voiture: 2 }, batterie: 'garder', achats: [], evenement } }) as unknown as Bilan;
 
 type Politique = (e: Evenement, alea: () => number) => string;
-const auHasard: Politique = (e, alea) => e.options[Math.floor(alea() * e.options.length)]!.id;
+const auHasard: Politique = (e, alea) => { const l = e.options.filter((o) => !o.refus); return l[Math.floor(alea() * l.length)]!.id; };
 interface Tire { tour: number; e: Evenement; choisi: string; avant: Etat }
 
 /** Une vraie partie : réponses et achats au hasard, horaires de départ. */
@@ -134,7 +134,7 @@ describe('tirage sur 150 parties', () => {
 
   it('chaque réponse se joue, et coûte ce qui est affiché', () => {
     const vus = new Set<string>();
-    for (const { e, avant } of tous) for (const o of e.options) {
+    for (const { e, avant } of tous) for (const o of e.options.filter((x) => !x.refus)) {
       if (vus.has(o.id)) continue;
       vus.add(o.id);
       const { bilan } = jouer(avant, { ...choixParDefaut(avant), evenement: o.id });
@@ -220,6 +220,39 @@ describe('dilemmes', () => {
     expect(m(ecarts.arbre[0]!)).toBeGreaterThan(0);
     expect(m(ecarts.arbre[1]!)).toBeLessThan(0);
   });
+  it('la banque refuse ce qui dépasse la limite, sauf les réparations et les petites dépenses', () => {
+    let refuses = 0;
+    for (let g = 1; g <= 60; g++) {
+      let e = nouvellePartie(g, IDS[g % 3]!);
+      while (e.tour < 40) {
+        const options = e.evenement?.options ?? [];
+        if (e.evenement) expect(options.some((o) => !o.refus), e.evenement.cle).toBe(true);
+        for (const o of options) {
+          const trop = o.cout > 200 && e.compte - o.cout < LIMITE_DETTE && !['panne-reparer', 'grele-assurance'].includes(o.id);
+          expect(!!o.refus, o.id).toBe(trop);
+          if (o.refus) { refuses++; expect(() => jouer(e, { ...choixParDefaut(e), evenement: o.id })).toThrow(/impossible/); }
+        }
+        const c = choixParDefaut(e);
+        const achats: Achat[] = !achatRefuse(e, { ...c, achats: ['batterie'] }) ? ['batterie'] : [];
+        e = jouer(e, { ...c, achats }, { phrase: false }).etat;
+      }
+    }
+    expect(refuses).toBeGreaterThan(10);
+  });
+
+  it('un chauffe-eau économe lâche après 15 ans, et on peut revenir à un classique', () => {
+    let e = nouvellePartie(4, 'martin');
+    let lache = -1;
+    while (e.tour < 40) {
+      if (e.evenement?.cle === 'thermo-use') { expect(lache).toBe(-1); lache = e.tour; expect(aVecu(e.foyer, 'thermo')).toBe(true); }
+      const evenement = e.evenement?.cle === 'thermo-use' ? 'thermo-classique' : choixParDefaut(e).evenement;
+      e = jouer(e, { ...choixParDefaut(e), evenement, achats: e.tour === 3 ? ['thermo'] : [] }, { phrase: false }).etat;
+    }
+    expect(lache).toBeGreaterThanOrEqual(33);
+    expect(lache).toBeLessThanOrEqual(36);
+    expect(aVecu(e.foyer, 'thermo')).toBe(false);
+  });
+
   it('batterie : ménager gagne tôt, continuer à fond gagne tard', () => {
     // capacité cumulée jusqu'au tour 40, elle lâche environ 6 tours plus tard
     const menager = (tour: number) => effetEvenement(etatFactice(), 'batterie-menager').facteurBatterie * (40 - tour);

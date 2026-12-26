@@ -216,4 +216,5 @@ export function ajouter(id: FoyerId, ...quoi: readonly string[]): FoyerId {
   const [souche, ...deja] = id.split('+');
   return [souche, ...[...new Set([...deja, ...quoi])].sort((a, b) => ORDRE.indexOf(a) - ORDRE.indexOf(b))].join('+');
 }
+export const retirer = (id: FoyerId, quoi: string): FoyerId => id.split('+').filter((x) => x !== quoi).join('+');
 export const soucheDe = (id: FoyerId): Souche => foyerDe(id).souche;

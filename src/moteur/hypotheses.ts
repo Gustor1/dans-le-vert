@@ -53,6 +53,8 @@ export const PUISSANCE_MAX = 6;
 export const BATTERIE_MAX = 15;
 /** Un achat est refusé s'il fait passer le compte sous cette limite (€). */
 export const LIMITE_DETTE = -6000;
+/** La banque ne regarde pas les petites dépenses. */
+export const PETITE_DEPENSE = 200;
 
 /** Le matériel se remplace à partir d'un certain âge (tours) ; une visite d'entretien au plus tous les 3 ans. */
 export const AGE_REMPLACEMENT = 10;

@@ -229,7 +229,7 @@ export function peserDecisions(historique: Bilan[], graine: number, foyer: Foyer
       const pris = ev.options.find((o) => o.id === c.evenement);
       let mieux: { id: string; titre: string; fin: number; impact: number } | null = null;
       for (const o of ev.options) {
-        if (o.id === c.evenement) continue;
+        if (o.id === c.evenement || o.refus) continue;
         // Un remplacement payé plus tard se juge à ce moment-là, pas ici.
         const hors = o.id !== 'batterie-remplacer' && c.evenement !== 'batterie-remplacer';
         const fin = rejouer(avec(choix, tour, { evenement: o.id }), hors);

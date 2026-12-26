@@ -10,6 +10,7 @@ import { creerFamille } from './famille';
 import { creerMaison } from './maison';
 import { creerPoint } from './point';
 import { noterRecord } from './records';
+import { preparerReperes } from './reperes';
 import { cetteSaison, deA, euros, eurosSignes, gainAffiche, kwh, nomSaison } from './format';
 import { calendrier, panneauAvance, panneauDefis, panneauEvenement, panneauFoyers, panneauJournee, panneauMatin, panneauSoir, panneauTitre, type ReglagesMatin } from './panneaux';
 import { pictos } from './pictos';
@@ -117,6 +118,7 @@ export function lancerJeu(racine: HTMLElement): void {
       choixJoues.push(c);
     }
     choix = repris();
+    void preparerReperes(graine, foyer);
     compteur.regler(etat.compte);
     maison();
     decor();
@@ -458,13 +460,12 @@ export function lancerJeu(racine: HTMLElement): void {
 
   async function terminer(): Promise<void> {
     const finale = etat, souche = soucheDe(etat.foyer);
-    const [{ creerEcranFin, ecranAttente }, { bonneStrategie, comparerScenarios, decisionsCles }, { partagerResultat, preparerPartage }] =
+    const [{ creerEcranFin, ecranAttente }, { decisionsCles }, { partagerResultat, preparerPartage }] =
       await Promise.all([import('../fin'), import('../strategies'), import('../partage')]);
     ouvrirPlein(() => undefined);
     await ecranAttente(plein);
-    const bonne = bonneStrategie(finale.graine, souche).comptes;
+    const { bonne, scenarios } = await preparerReperes(finale.graine, souche);
     const decisions = decisionsCles(finale.historique, finale.graine, souche);
-    const scenarios = comparerScenarios(finale.graine, souche);
     const bilanDefis = defis(finale);
     // une partie reprise en connaissant la suite ne bat pas de record
     const record = reprise ? null : noterRecord(souche, finale.compte, bilanDefis.filter((d) => d.etat === 'gagne').map((d) => d.id));

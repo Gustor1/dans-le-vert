@@ -21,6 +21,8 @@ export interface EffetEvenement {
   ombre: number;
   batterieAjoutee: number;
   /** Changements DURABLES de ta maison seulement (voir CHANGEMENTS dans moteur/foyers.ts). La maison témoin ne les a pas. */
+  /** Ce geste-là s'arrête : le vieux chauffe-eau économe part à la benne. */
+  retirer: string | null;
   gestes: readonly string[];
   /** € à payer ce tour (positif), à ajouter à Bilan.depense. */
   cout: number;
@@ -28,5 +30,5 @@ export interface EffetEvenement {
 
 export const EFFET_NEUTRE: Readonly<EffetEvenement> = {
   facteurProduction: 1, facteurConsoSoir: 1, hausseprix: 0, facteurBatterie: 1, batterieRemplacee: false,
-  onduleurNeuf: false, puissance: 0, ombre: 1, batterieAjoutee: 0, gestes: [], cout: 0,
+  onduleurNeuf: false, puissance: 0, ombre: 1, batterieAjoutee: 0, retirer: null, gestes: [], cout: 0,
 };

@@ -217,7 +217,9 @@ h2:focus-visible, h2:focus { outline: none; }
 .reponses { display: grid; gap: 9px; }
 .reponse { width: 100%; padding: 8px 12px; border: 2.5px solid var(--encre) !important; border-radius: 9px; background: #FFFBEF; text-align: left; box-shadow: 0 3px 0 var(--encre); }
 .reponse::after { content: ''; flex: none; width: 9px; height: 9px; border: solid var(--encre); border-width: 3px 3px 0 0; transform: rotate(45deg); }
-.reponse:active { background: var(--soleil); transform: translateY(2px); box-shadow: 0 1px 0 var(--encre); }
+.reponse:disabled { background: #EFE0B8; border-style: dashed !important; box-shadow: none; }
+.reponse:disabled::after { display: none; }
+.reponse:not(:disabled):active { background: var(--soleil); transform: translateY(2px); box-shadow: 0 1px 0 var(--encre); }
 
 .calendrier { display: grid; justify-items: center; gap: 2px; }
 .cal-an { font: 800 46px/1 var(--police-titre); font-variant-numeric: tabular-nums; }

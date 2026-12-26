@@ -34,15 +34,15 @@ const BON_SENS: readonly string[] = [
 /** L'option de bon sens, sinon la moins chère. Null sans événement. */
 export function optionParDefaut(etat: Etat): string | null {
   if (!etat.evenement) return null;
-  const sage = etat.evenement.options.find((o) => BON_SENS.includes(o.id));
+  const sage = etat.evenement.options.find((o) => BON_SENS.includes(o.id) && !o.refus);
   if (sage) return sage.id;
-  return [...etat.evenement.options].sort((a, b) => a.cout - b.cout)[0]?.id ?? null;
+  return etat.evenement.options.filter((o) => !o.refus).sort((a, b) => a.cout - b.cout)[0]?.id ?? null;
 }
 
 /** Rend un choix jouable dans cet état : achat impossible retiré, événement absent ou différent corrigé. */
 export function assainir(etat: Etat, choix: Choix): Choix {
   const evenement = !etat.evenement ? null
-    : etat.evenement.options.some((o) => o.id === choix.evenement) ? choix.evenement
+    : etat.evenement.options.some((o) => o.id === choix.evenement && !o.refus) ? choix.evenement
       : optionParDefaut(etat);
   const achats: Achat[] = [];
   if (choix.achats.length && etat.tour >= TOUR_INVESTIR) {

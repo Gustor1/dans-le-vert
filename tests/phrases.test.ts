@@ -272,7 +272,7 @@ function partie(foyer: FoyerId, graine: number, joueur: Joueur, relire?: (p: str
     const c = choixParDefaut(e);
     joueur(e, c, r);
     c.appareils = accepter(e, c.appareils);
-    if (e.evenement && r() < 0.5) c.evenement = un(r, e.evenement.options).id;
+    if (e.evenement && r() < 0.5) c.evenement = un(r, e.evenement.options.filter((o) => !o.refus)).id;
     if (achatRefuse(e, c)) c.achats = []; // la réponse à l'événement a mangé le budget, ou remplacé le matériel
     const { etat, bilan } = jouer(e, c);
     relire?.(bilan.phrase, bilan, e);

@@ -67,7 +67,7 @@ export function choixParDefaut(etat: Etat): Choix {
     appareils: accepter(etat, dernier?.appareils ?? habitudes(etat.foyer)),
     batterie: dernier?.batterie ?? 'garder',
     achats: [],
-    evenement: (etat.evenement && REPARER[etat.evenement.cle]) ?? (options.find((o) => o.cout === 0) ?? options[0])?.id ?? null,
+    evenement: (etat.evenement && REPARER[etat.evenement.cle]) ?? (options.find((o) => o.cout === 0) ?? options.find((o) => !o.refus) ?? options[0])?.id ?? null,
   };
 }
 
@@ -81,7 +81,9 @@ function valider(etat: Etat, choix: Choix): void {
   }
   if (!MODES.includes(choix.batterie)) throw new Error('Réglage de batterie inconnu : choisis garder ou vendre.');
   if (etat.evenement) {
-    if (!etat.evenement.options.some((o) => o.id === choix.evenement)) throw new Error(`Choisis une des options de l'événement « ${etat.evenement.titre} ».`);
+    const voulue = etat.evenement.options.find((o) => o.id === choix.evenement);
+    if (!voulue) throw new Error(`Choisis une des options de l'événement « ${etat.evenement.titre} ».`);
+    if (voulue.refus) throw new Error(`« ${voulue.titre} » est impossible. ${voulue.refus}`);
   } else if (choix.evenement !== null) {
     throw new Error('Il n\'y a pas d\'événement à ce tour.');
   }

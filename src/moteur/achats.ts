@@ -1,7 +1,7 @@
 // Achats : prix, limites, effet sur l'installation. Et ce que la réponse à un événement change au matériel.
 import { DONNEES } from '../donnees';
 import { ageFragile, effetEvenement } from '../evenements/index';
-import { aVecu, ajouter } from './foyers';
+import { aVecu, ajouter, retirer } from './foyers';
 import {
   AGE_REMPLACEMENT, BATTERIE_MAX, KITS_MAX, KWC_PAR_PANNEAU, LIMITE_DETTE, PAS_BATTERIE, PAS_KIT, PAS_PANNEAU, PUISSANCE_MAX, TOURS_ENTRE_VISITES,
 } from './hypotheses';
@@ -54,7 +54,7 @@ export function raisonRefus(etat: Etat, achat: Achat): string | null {
     }
   })();
   if (refus) return refus;
-  if (etat.compte - coutAchat(etat, achat) < LIMITE_DETTE) return `Trop de dettes : la banque s'arrête à − ${euros(LIMITE_DETTE)}.`;
+  if (etat.compte - coutAchat(etat, achat) < LIMITE_DETTE) return `Trop de dettes : la banque s'arrête à −\u00a0${euros(LIMITE_DETTE)}.`;
   return null;
 }
 
@@ -82,7 +82,7 @@ function detail(etat: Etat, achat: Achat): string {
   if (achat === 'pilotage') {
     return etat.voiture ? 'Choisit les heures : machine, eau chaude et voiture.' : 'Choisit les heures de la machine et de l\'eau chaude.';
   }
-  if (achat === 'thermo') return `Prend la chaleur de l'air : ${DONNEES.copThermo.valeur} fois moins de courant pour l'eau chaude.`;
+  if (achat === 'thermo') return `Prend la chaleur de l'air : ${DONNEES.copThermo.valeur} fois moins de courant pour l'eau chaude, pendant ${DONNEES.dureeThermo.valeur} ans.`;
   if (achat === 'batterie') {
     if (!ete || ete.vendue < 0.5) return ete ? 'L\'été dernier, presque tout ton soleil a déjà servi.' : 'Garde le surplus de la journée pour le soir.';
     const kwh = (ete.vendue < 10 ? ete.vendue.toFixed(1).replace('.0', '') : String(Math.round(ete.vendue))).replace('.', ',');
@@ -154,6 +154,7 @@ export function preparer(etat: Etat, choix: Pick<Choix, 'achats' | 'evenement'>)
     if (effet.ombre !== 1) e.interne.ombre = effet.ombre;
     if (effet.puissance) ajouterPanneaux(e, effet.puissance);
     if (effet.batterieAjoutee) ajouterBatterie(e, effet.batterieAjoutee);
+    if (effet.retirer) e.foyer = retirer(e.foyer, effet.retirer);
     if (effet.gestes.length) e.foyer = ajouter(e.foyer, ...effet.gestes);
     e.compte -= effet.cout;
   }
@@ -164,7 +165,7 @@ export function preparer(etat: Etat, choix: Pick<Choix, 'achats' | 'evenement'>)
   }
   return { etat: e, depense: etat.compte - e.compte };
 }
-/** Le premier achat de la liste que la banque ou la maison refuse, ou null. Le prix de l'événement passe, lui, toujours. */
+/** Le premier achat de la liste que la banque ou la maison refuse, ou null. Une réponse trop chère, elle, est déjà refusée à la création de l'événement. */
 export function achatRefuse(etat: Etat, choix: Pick<Choix, 'achats' | 'evenement'>): { achat: Achat; raison: string } | null {
   if (!choix.achats.length) return null;
   const e = preparer(etat, { achats: [], evenement: choix.evenement }).etat;

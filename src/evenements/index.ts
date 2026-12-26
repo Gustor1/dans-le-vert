@@ -2,6 +2,7 @@
 // Tout le passé se lit dans etat.historique[i].choix.evenement (id de l'option choisie).
 import { DONNEES } from '../donnees';
 import { aVecu, ajouter, foyerDe } from '../moteur/foyers';
+import { LIMITE_DETTE, PETITE_DEPENSE } from '../moteur/hypotheses';
 import type { Etat, Evenement, FoyerId, OptionEvenement, Souche, TotauxEnergie, TypeEvenement } from '../moteur/types';
 import { EFFET_NEUTRE, type EffetEvenement } from './types';
 
@@ -187,16 +188,16 @@ function scenario(cle: string, etat: Etat): Scenario {
       };
     }
     case 'demarcheur': {
-      const juste = PACK.puissance * DONNEES.coutPanneaux.valeur + PACK.batterie * DONNEES.coutBatterie.valeur;
+      const juste = PACK.puissance * DONNEES.coutPanneaux.valeur;
       const cout = juste * h.facteurDemarcheur;
       return {
         titre: 'Un vendeur à la porte',
-        texte: `« ${PACK.puissance / KWC_PANNEAU} panneaux et ${PACK.batterie} kWh de batterie, ${euros(cout)}. Votre facture divisée par deux ! Mais il faut signer ce soir. »`,
+        texte: `« ${PACK.puissance / KWC_PANNEAU} panneaux haut de gamme, ${euros(cout)}. Votre facture divisée par deux ! Mais il faut signer ce soir. »`,
         issues: [
           { id: 'demarcheur-refuser', titre: 'Dire non', detail: 'Tu pourras comparer plusieurs devis, sans te presser.',
-            suite: `Bien vu : chez un installateur du coin, les mêmes panneaux et la même batterie coûtent ${euros(juste)}` },
+            suite: `Bien vu : chez un installateur du coin, les mêmes panneaux coûtent ${euros(juste)}` },
           { id: 'demarcheur-signer', titre: 'Signer ce soir', detail: 'Tout est posé tout de suite. Ce prix est-il le bon ?',
-            effet: { cout, puissance: PACK.puissance, batterieAjoutee: PACK.batterie },
+            effet: { cout, puissance: PACK.puissance },
             suite: `Le même matériel coûtait ${euros(juste)} chez un installateur, et tu avais 14 jours pour changer d'avis` },
         ],
       };
@@ -244,6 +245,19 @@ function scenario(cle: string, etat: Etat): Scenario {
         ],
       };
     }
+    case 'thermo-use': {
+      const ecart = DONNEES.coutThermo.valeur - DONNEES.coutBallon.valeur;
+      return {
+        titre: 'Le chauffe-eau économe lâche',
+        texte: `Il a tenu ${DONNEES.dureeThermo.valeur} ans, c'est son âge. Un modèle classique se rachète de toute façon : seule la différence de prix compte ici.`,
+        issues: [
+          { id: 'thermo-classique', titre: 'Revenir à un classique', detail: `Rien de plus à payer, mais ${DONNEES.copThermo.valeur} fois plus de courant.`, effet: { retirer: 'thermo' },
+            suite: 'Ton chauffe-eau redevient le plus gros appareil de la maison : son heure compte de nouveau beaucoup' },
+          { id: 'thermo-neuf', titre: 'Reprendre un économe', detail: `${euros(ecart)}. Il reste ${resteAJouer(etat.tour)} pour le rembourser.`, effet: { cout: ecart },
+            suite: 'Un bon achat au début ne l\'est plus à la fin : il manque des années pour le rembourser' },
+        ],
+      };
+    }
     default: {
       const vie = VIE[cle];
       if (!vie) throw new Error(`Événement inconnu : ${cle}`);
@@ -254,7 +268,7 @@ function scenario(cle: string, etat: Etat): Scenario {
 
 const KWC_PANNEAU = 0.5, PROMO_KWH = 2;
 /** Ce que propose le vendeur à la porte. */
-const PACK = { puissance: 1, batterie: 2 };
+const PACK = { puissance: 1 };
 
 interface Vie extends Scenario {
   /** Ce qui change pour tout le monde, maison témoin comprise, dès que l'événement arrive. */
@@ -329,7 +343,7 @@ const VIE: Record<string, Vie> = {
     texte: 'L\'après-midi, elle grelotte dans son fauteuil. Tes panneaux, eux, produisent peu en hiver.',
     issues: [
       { id: 'froid-plaid', titre: 'Plaid et joints aux fenêtres', detail: `${euros(HYPOTHESES.coutPlaid)}. Moins de courants d'air.`, effet: { cout: HYPOTHESES.coutPlaid }, suite: 'Le courant qui coûte le moins cher, c\'est celui dont on n\'a pas besoin : Josette a chaud sous son plaid' },
-      { id: 'froid-radiateur', titre: 'Un radiateur électrique', detail: 'Il chauffe tous les après-midi d\'hiver.', effet: { gestes: ['radiateur'] }, suite: 'Le radiateur tourne tout l\'hiver, quand tes panneaux produisent peu : presque tout est acheté' },
+      { id: 'froid-radiateur', titre: 'Un radiateur électrique', detail: 'Il chauffe tous les après-midi d\'hiver.', effet: { gestes: ['radiateur'] }, suite: 'Un radiateur tourne surtout quand tes panneaux produisent peu : presque tout est acheté' },
     ],
   },
   claire: {
@@ -363,7 +377,7 @@ const VIE: Record<string, Vie> = {
     texte: 'Elle est à la maison toute la journée. Elle aime la télé, le thé chaud, et elle a toujours froid.',
     issues: [
       { id: 'binta-plaid', titre: 'Plaid et joints aux fenêtres', detail: `${euros(HYPOTHESES.coutPlaid)}. Moins de courants d'air.`, effet: { cout: HYPOTHESES.coutPlaid }, suite: 'Binta est au chaud, et elle consomme surtout en journée, quand ton soleil est là' },
-      { id: 'binta-radiateur', titre: 'Un radiateur électrique', detail: 'Il chauffe tous les après-midi d\'hiver.', effet: { gestes: ['radiateur'] }, suite: 'Le radiateur tourne tout l\'hiver, quand tes panneaux produisent peu : presque tout est acheté' },
+      { id: 'binta-radiateur', titre: 'Un radiateur électrique', detail: 'Il chauffe tous les après-midi d\'hiver.', effet: { gestes: ['radiateur'] }, suite: 'Un radiateur tourne surtout quand tes panneaux produisent peu : presque tout est acheté' },
     ],
   },
   douches: {
@@ -449,11 +463,11 @@ const OPTIONS_SCENARIOS: Record<string, readonly string[]> = {
   panne: ['panne-reparer', 'panne-attendre'], 'batterie-vieillit': ['batterie-remplacer', 'batterie-menager', 'batterie-garder', 'batterie-finir'],
   salissure: ['sale-pluie', 'sale-perche', 'sale-pro'], grele: ['grele-assurance', 'grele-laisser'],
   promo: ['promo-non', 'promo-oui'], arbre: ['arbre-tailler', 'arbre-laisser'],
-  demarcheur: ['demarcheur-refuser', 'demarcheur-signer'], ballon: ['ballon-classique', 'ballon-thermo'],
+  demarcheur: ['demarcheur-refuser', 'demarcheur-signer'], ballon: ['ballon-classique', 'ballon-thermo'], 'thermo-use': ['thermo-classique', 'thermo-neuf'],
   ...Object.fromEntries(Object.entries(VIE).map(([cle, v]) => [cle, v.issues.map((i) => i.id)])),
 };
 const CLE_PAR_OPTION = new Map(Object.entries(OPTIONS_SCENARIOS).flatMap(([cle, ids]) => ids.map((id) => [id, cle] as const)));
-const typeDe = (cle: string): TypeEvenement => (cle in VIE ? 'vie' : cle === 'ballon' ? 'chauffe-eau' : cle === 'arbre' ? 'ombre' : cle as TypeEvenement);
+const typeDe = (cle: string): TypeEvenement => (cle in VIE ? 'vie' : cle === 'ballon' || cle === 'thermo-use' ? 'chauffe-eau' : cle === 'arbre' ? 'ombre' : cle as TypeEvenement);
 
 interface Passe { tour: number; option: string; cle: string }
 const passes = (etat: Etat): Passe[] => etat.historique.flatMap((b) => {
@@ -462,15 +476,26 @@ const passes = (etat: Etat): Passe[] => etat.historique.flatMap((b) => {
   return option && cle ? [{ tour: b.tour, option, cle }] : [];
 });
 
+/** La banque prête toujours pour réparer : sans ça, une panne ne finirait jamais. */
+const URGENCES: readonly string[] = ['panne-reparer', 'grele-assurance'];
+const abordable = (etat: Etat, cout: number): boolean => etat.compte - cout >= LIMITE_DETTE;
+
 function creer(cle: string, etat: Etat): Evenement {
   // La vie a déjà changé quand on la raconte : l'âge du bébé, la place de la voiture...
   const s = scenario(cle, etat);
-  const options: OptionEvenement[] = s.issues.map((i) => ({ id: i.id, titre: i.titre, detail: i.detail, cout: i.effet?.cout ?? 0 }));
+  const options: OptionEvenement[] = s.issues.map((i) => {
+    const cout = i.effet?.cout ?? 0;
+    const refuse = cout > PETITE_DEPENSE && etat.compte - cout < LIMITE_DETTE && !URGENCES.includes(i.id);
+    return { id: i.id, titre: i.titre, detail: i.detail, cout, ...(refuse ? { refus: `Trop de dettes : la banque s'arrête à −\u00a0${euros(-LIMITE_DETTE)}.` } : {}) };
+  });
   return { type: typeDe(cle), cle, change: VIE[cle]?.change ?? false, titre: s.titre, texte: s.texte, options };
 }
 /** La famille après les faits de cet événement, avant toute réponse. */
 export const vivre = (foyer: FoyerId, e: Evenement | null): FoyerId => ajouter(foyer, ...((e && VIE[e.cle]?.faits) ?? []));
 
+/** Le tour où le chauffe-eau économe en service a été posé. */
+const poseThermo = (etat: Etat): number =>
+  [...etat.historique].reverse().find((b) => b.choix.achats.includes('thermo') || b.choix.evenement === 'ballon-thermo' || b.choix.evenement === 'thermo-neuf')?.tour ?? etat.tour;
 const visites = (etat: Etat): number => etat.historique.filter((b) => b.tour >= etat.onduleurPose && b.choix.achats.includes('visite')).length;
 /** Âge (tours) auquel l'onduleur commence à être fragile. */
 export const ageFragile = (etat: Etat): number => AGE_ONDULEUR + TOURS_PAR_VISITE * visites(etat);
@@ -503,11 +528,15 @@ export function tirerEvenement(etat: Etat, alea: () => number): Evenement | null
     if (batterie.length === 1 && garde && t - garde.tour >= 5 && alea() < 0.6) return creer('batterie-vieillit', etat);
   }
 
+  if (aVecu(etat.foyer, 'thermo') && t - poseThermo(etat) >= DONNEES.dureeThermo.valeur * 2) return creer('thermo-use', etat);
+
   // Les surprises.
-  if (t >= 6 && t <= 16 && fois('demarcheur').length === 0 && etat.puissance + PACK.puissance <= 6 && alea() < 0.3) return creer('demarcheur', etat);
+  if (t >= 6 && t <= 16 && fois('demarcheur').length === 0 && etat.puissance + PACK.puissance <= 6
+    && abordable(etat, PACK.puissance * DONNEES.coutPanneaux.valeur * HYPOTHESES.facteurDemarcheur) && alea() < 0.3) return creer('demarcheur', etat);
   // Deux occasions dont la bonne réponse dépend du toit et de ce que la maison en fait.
   if (t >= 9 && t <= 28 && fois('arbre').length === 0 && etat.puissance >= 1 && alea() < 0.15) return creer('arbre', etat);
-  if (t >= 8 && t <= 26 && fois('promo').length === 0 && etat.batterieNeuve + PROMO_KWH <= 10 && alea() < 0.12) return creer('promo', etat);
+  if (t >= 8 && t <= 26 && fois('promo').length === 0 && etat.batterieNeuve + PROMO_KWH <= 10
+    && abordable(etat, PROMO_KWH * DONNEES.coutBatterie.valeur * HYPOTHESES.promo) && alea() < 0.12) return creer('promo', etat);
   if (ete && t >= 12) {
     if (fois('grele').length === 0 && etat.puissance >= 1 && t <= 34 && alea() < 0.12) return creer('grele', etat);
     if (fois('salissure').length < 2 && t - (fois('salissure').at(-1)?.tour ?? -99) >= 8 && t - (etat.visite ?? -99) > 4 && alea() < 0.2) return creer('salissure', etat);

@@ -22,7 +22,7 @@ export type Achat = 'kit' | 'panneau' | 'panneaux-neufs' | 'onduleur' | 'visite'
 export type TypeEvenement = 'canicule' | 'hiver-gris' | 'hausse-prix' | 'panne' | 'batterie-vieillit'
   | 'vie' | 'chauffe-eau' | 'demarcheur' | 'salissure' | 'grele' | 'promo' | 'ombre';
 
-export interface OptionEvenement { id: string; titre: string; detail: string; cout: number }
+export interface OptionEvenement { id: string; titre: string; detail: string; cout: number; /** pourquoi la banque refuse cette réponse */ refus?: string }
 /** `cle` : quel événement précisément (« bebe », « panne »...). `change` : la vie de la maison n'est plus la même, il faut revoir ses heures. */
 export interface Evenement { type: TypeEvenement; cle: string; change: boolean; titre: string; texte: string; options: OptionEvenement[] }
 

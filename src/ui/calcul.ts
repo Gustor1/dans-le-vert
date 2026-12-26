@@ -4,7 +4,7 @@ import { DONNEES, type Donnee } from '../donnees';
 import { HYPOTHESES } from '../evenements/index';
 import { FOYERS, LISTE_FOYERS, JOURS, PUISSANCE_MAX, SOLEIL, appareilDuFoyer, confort, dansPlages, direHeure, douchesDuJour, type Foyer } from '../moteur';
 import { CONSO_SOIR } from '../moteur/famille';
-import { ANNEE_VOITURE, DEPART, SIMULTANEITE, SURUSURE_USAGE } from '../moteur/hypotheses';
+import { ANNEE_VOITURE, DEPART, LIMITE_DETTE, PETITE_DEPENSE, SIMULTANEITE, SURUSURE_USAGE } from '../moteur/hypotheses';
 import type { Plage, Saison } from '../moteur/types';
 
 type Cle = keyof typeof DONNEES;
@@ -64,6 +64,7 @@ const LIGNES: Record<Cle, { nom: string; valeur: (n: number) => string }> = {
   machine: { nom: 'Lave-linge, lave-vaisselle et sèche-linge, en un an', valeur: kwh },
   voiture: { nom: 'Voiture électrique, en un an', valeur: kwh },
   coutThermo: { nom: 'Chauffe-eau thermodynamique, posé', valeur: eurosRonds },
+  dureeThermo: { nom: 'Durée de vie d’un chauffe-eau thermodynamique', valeur: (n) => `${nombre(n)}\u00a0ans` },
   coutBallon: { nom: 'Chauffe-eau classique, posé', valeur: eurosRonds },
   copThermo: { nom: 'Courant du chauffe-eau thermodynamique', valeur: (n) => `${nombre(n)} fois moins` },
   coutVisite: { nom: 'Visite d’entretien', valeur: eurosRonds },
@@ -82,7 +83,7 @@ const LIGNES: Record<Cle, { nom: string; valeur: (n: number) => string }> = {
 const GROUPES: { titre: string; cles: Cle[]; regles?: Regle[] }[] = [
   { titre: 'Les prix du courant', cles: ['prixPlein', 'prixCreux', 'abonnement', 'prixVente', 'fraisVente', 'haussePrix', 'indexationVente'] },
   { titre: 'Les règles et les habitudes', cles: [], regles: ['annexeCre', 'faqCre', 'heuresCreuses2026', 'courbes', 'bruit'] },
-  { titre: 'Le prix du matériel', cles: ['coutKit', 'coutPose3', 'coutPose6', 'coutPanneaux', 'coutBatterie', 'coutPilotage', 'coutOnduleur', 'provisionOnduleur', 'coutVisite', 'coutThermo', 'coutBallon', 'franchise', 'elagage', 'pommeau'], regles: ['batterie'] },
+  { titre: 'Le prix du matériel', cles: ['coutKit', 'coutPose3', 'coutPose6', 'coutPanneaux', 'coutBatterie', 'coutPilotage', 'coutOnduleur', 'provisionOnduleur', 'coutVisite', 'coutThermo', 'dureeThermo', 'coutBallon', 'franchise', 'elagage', 'pommeau'], regles: ['batterie'] },
   { titre: 'Le soleil et l’usure', cles: ['productionAnnuelle', 'partEte', 'usurePanneaux', 'viePanneaux', 'vieOnduleur', 'vieOnduleurMoyenne', 'vieBatterie', 'usureBatterie', 'rendementBatterie'] },
   { titre: 'Ce que la maison consomme', cles: ['consommationAnnuelle', 'ballon', 'puissanceBallon', 'copThermo', 'doucheLongue', 'machine', 'voiture', 'frigo', 'frigoNeuf', 'frigoSobre', 'piscine', 'clim', 'veloCent', 'voitureCent'] },
 ];
@@ -248,6 +249,9 @@ function leSoleil(): string {
     <p>Canicule, hiver gris : ça existe, mais la date et la force sont choisies pour le jeu. Un hiver gris retire ${pourcent(1 - h.productionGris)} de production.</p>
     <p>La grêle, la poussière et le vendeur à la porte existent aussi. Mais leurs dates sont tirées au sort, et deux chiffres sont <strong>choisis par nous</strong> : des panneaux sales produisent ${pourcent(1 - h.productionSale, 0)} de moins le temps d’une saison, et le vendeur demande ${nombre(h.facteurDemarcheur)}\u00a0fois le vrai prix.</p>
     <p>La batterie à moitié prix est une promotion inventée. L’arbre qui fait de l’ombre retire ${pourcent(1 - h.ombre, 0)} de production : c’est aussi <strong>notre choix</strong>, car en vrai la perte va de presque rien à plus de la moitié, selon l’ombre et le câblage.</p>
+    <h3>La dette et le chauffe-eau</h3>
+    <p>La banque du jeu s’arrête à −\u00a0${eurosRonds(-LIMITE_DETTE)}. Elle laisse toujours passer les réparations et les petites dépenses, jusqu’à ${eurosRonds(PETITE_DEPENSE)} : ton compte peut donc descendre un peu plus bas. C’est une règle du jeu.</p>
+    <p>Un chauffe-eau thermodynamique lâche au bout de ${DONNEES.dureeThermo.valeur}\u00a0ans. Son entretien n’est pas compté : en vrai, il rapporte donc un peu moins.</p>
     <h3>La vie de la famille</h3>
     <p>Un bébé, un ado sous la douche, un parent qui travaille à la maison : la consommation change pour de bon. Les ordres de grandeur sont plausibles, mais ce sont <strong>nos hypothèses</strong>. L’écart de prix entre un frigo courant et un frigo très sobre (${eurosRonds(h.surcoutFrigo)}) en est une aussi.</p>
     <p>Ta facture est toujours comparée à celle de la même famille, à la même époque, sans panneaux et sans gestes. À la fin, le jeu sépare l’argent du soleil et celui des gestes, car étendre le linge rapporte aussi sans panneaux.</p>

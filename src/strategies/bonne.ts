@@ -167,6 +167,7 @@ function meilleureOption(etat: Etat, plan: Plan, achat: Achat | null, poids: Poi
   let mieux = -Infinity;
   let id = optionParDefaut(etat);
   for (const o of etat.evenement.options) {
+    if (o.refus) continue;
     const r = meilleurReglage(etat, achat, o.id, poids, false);
     const choix = assainir(etat, { appareils: r.heures, batterie: r.batterie, achats: achat ? [achat] : [], evenement: o.id });
     const v = moyenne(MONDES, (m) => imaginer(jouer({ ...etat, graine: m }, choix, SANS_PHRASE).etat, plan, memo));

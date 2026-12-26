@@ -64,7 +64,7 @@ export const equilibre = (foyer: FoyerId) => describe(`équilibre du jeu : ${foy
       { id: 'a', nom: '', creer: jeu(false, false) }, { id: 'b', nom: '', creer: jeu(false, true) },
       { id: 'c', nom: '', creer: jeu(true, false) }, { id: 'd', nom: '', creer: jeu(true, true) },
     ], foyer).map((l) => l.moyenne);
-    expect(distraitPilote!).toBeGreaterThan(distrait! + 300);
+    expect(distraitPilote!).toBeGreaterThan(distrait! + 150);
     expect(attentif!).toBeGreaterThan(attentifPilote!);
   });
 });

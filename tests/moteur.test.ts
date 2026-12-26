@@ -31,7 +31,7 @@ function auHasard(etat: Etat, alea: () => number, pilote = false): Choix {
     appareils: accepter(etat, heuresAuHasard(alea)),
     batterie: un(alea, MODES),
     achats: possibles.length && alea() < 0.3 ? [un(alea, possibles)] : [],
-    evenement: etat.evenement ? un(alea, etat.evenement.options).id : null,
+    evenement: etat.evenement ? un(alea, etat.evenement.options.filter((o) => !o.refus)).id : null,
   };
   return achatRefuse(etat, c) ? { ...c, achats: [] } : c;
 }
@@ -393,7 +393,7 @@ describe('événements', () => {
     expect(suite(enPanne.etat)).toBeCloseTo(suite(sans.etat), 9);
   });
 
-  it('une batterie remplacée repart à neuf, et son coût passe la limite de dette', () => {
+  it('une batterie remplacée repart à neuf, et son coût est débité', () => {
     const e = avec('batterie-vieillit', [option('batterie-remplacer', 700), option('batterie-menager')], { batterie: 0.6, compte: LIMITE_DETTE + 10 });
     const neuve = prendre(e, 'batterie-remplacer');
     expect(neuve.bilan.depense).toBe(700);

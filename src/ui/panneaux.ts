@@ -94,8 +94,8 @@ export function panneauEvenement(etat: Etat, e: Evenement): string {
     <p class="recit">${txt(e.texte)}</p>
     <div class="reponses">
       ${e.options.map((o) => `
-        <button type="button" class="reponse" data-action="reponse" data-id="${txt(o.id)}">
-          <span class="offre-texte"><b>${txt(o.titre)}</b><small>${txt(o.detail)}</small></span>
+        <button type="button" class="reponse" data-action="reponse" data-id="${txt(o.id)}"${o.refus ? ' disabled' : ''}>
+          <span class="offre-texte"><b>${txt(o.titre)}</b><small>${txt(o.refus ?? o.detail)}</small></span>
           ${o.cout > 0 ? `<span class="offre-prix"><b>${eurosSignes(-o.cout)}</b></span>` : ''}
         </button>`).join('')}
     </div>`;
