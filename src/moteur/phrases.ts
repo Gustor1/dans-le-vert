@@ -6,11 +6,11 @@ import { effetEvenement, suiteEvenement } from '../evenements/index';
 import { preparer } from './achats';
 import { douchesDuJour } from './eau';
 import { compterEuros, factureReference, type Prix } from './economie';
-import { appareilDuFoyer, consommationDuJour, pasCreux, repartirProduction, simulerJournee, type Courbe } from './energie';
+import { appareilDuFoyer, consommationDuJour, pasCreux, repartirProduction, simulerSaison, type Courbe } from './energie';
 import { bruit, empechement, facteurFamille, humeur, penible } from './famille';
 import { foyerDe, type Foyer } from './foyers';
 import { dansPlage, dansPlages, direHeure, modulo, pasDeLHeure, recouvrement } from './horloge';
-import { EFFET_METEO, JOURS, SIMULTANEITE } from './hypotheses';
+import { CIELS, EFFET_METEO, JOURS, SIMULTANEITE } from './hypotheses';
 
 type BilanSansPhrase = Omit<Bilan, 'phrase'>;
 type Heures = Record<Appareil, Heure>;
@@ -157,6 +157,7 @@ function creerMonde(b: BilanSansPhrase, avant: Etat): Monde {
   const creux = pasCreux(foyer, saison);
   const plages = f.heuresCreuses[saison];
   const production = repartirProduction(saison, b.jour.produite);
+  const jours = CIELS[saison].map((c) => repartirProduction(saison, b.jour.produite * c));
   const reference = factureReference(b.temoin, saison, avant.voiture, prix);
   const deja = new Map<string, Essai>();
   const duree = (a: Appareil): number => appareilDuFoyer(f, a, saison).duree;
@@ -170,8 +171,7 @@ function creerMonde(b: BilanSansPhrase, avant: Etat): Monde {
       const cle = `${h.machine}|${h.ballon}|${h.voiture}|${mode}|${v.soir ?? ''}|${v.soleil ?? ''}`;
       let r = deja.get(cle);
       if (!r) {
-        const prod = v.soleil === undefined ? production : repartirProduction(saison, b.jour.produite * v.soleil);
-        const j = simulerJournee(prod, consommationDuJour(foyer, saison, h, avant.voiture, v.soir ?? facteurSoir), creux, capacite, mode);
+        const j = simulerSaison(saison, b.jour.produite * (v.soleil ?? 1), consommationDuJour(foyer, saison, h, avant.voiture, v.soir ?? facteurSoir), creux, capacite, mode);
         r = {
           gain: compterEuros(j, saison, reference, prix).gain, vendu: j.vendu, achete: j.achatPlein + j.achatCreux, achatPlein: j.achatPlein,
           stocke: j.flux.reduce((n, x) => n + x.panneauxVersBatterie, 0),
@@ -184,7 +184,7 @@ function creerMonde(b: BilanSansPhrase, avant: Etat): Monde {
     partSoleil(a, h) {
       const conso = consommationDuJour(foyer, saison, { ...heures, [a]: h }, avant.voiture, facteurSoir);
       let direct = 0, total = 0;
-      for (const i of pasDe(h, duree(a))) { direct += SIMULTANEITE * Math.min(production[i]!, conso[i]!); total += conso[i]!; }
+      for (const i of pasDe(h, duree(a))) { direct += (SIMULTANEITE * jours.reduce((s, p) => s + Math.min(p[i]!, conso[i]!), 0)) / jours.length; total += conso[i]!; }
       return direct / total;
     },
   };

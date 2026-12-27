@@ -193,6 +193,9 @@ function argent(o: OptionsFin, final: number): HTMLElement {
   ligne('Achats, entretien et réparations', '', c.depenses);
   ligne('Après 20 ans', '', final, true);
   s.append(dl);
+  if (Math.abs(c.gestes) >= 100) {
+    s.append(el('p', 'fin-seule', `Sans les choix de la famille, ton installation finirait vers ${eurosSignes(Math.round((final - c.gestes) / 100) * 100)}.`));
+  }
   return s;
 }
 

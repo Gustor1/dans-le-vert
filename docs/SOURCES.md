@@ -91,13 +91,14 @@ Le texte de la CRE cite « 7 h à 11 h ou 17 h à 23 h » comme heures à dépla
 
 | Hausse par an | Nora, attentif | Josette, attentif | Awa, attentif | Petit kit seul (Nora, Josette, Awa) |
 |---|---|---|---|---|
-| 0 % | + 3 537 € | + 2 348 € | + 2 064 € | + 3 670 €, + 2 035 €, + 2 262 € |
-| 2 % (retenu) | + 6 048 € | + 4 629 € | + 4 315 € | + 5 068 €, + 3 021 €, + 3 338 € |
-| 3 % | + 7 550 € | + 5 998 € | + 5 669 € | + 5 908 €, + 3 649 €, + 3 986 € |
+| 0 %, sans hausse surprise | + 3 397 € | + 1 330 € | + 1 758 € | + 3 531 €, + 1 743 €, + 2 098 € |
+| 2 % (retenu, surprises comprises) | + 5 182 € | + 2 624 € | + 3 200 € | + 4 808 €, + 2 610 €, + 3 071 € |
+| 3 % | + 6 300 € | + 3 452 € | + 4 118 € | + 5 618 €, + 3 170 €, + 3 685 € |
 
-La page dit « environ 2 400 € plus bas », mais toujours dans le vert. À refaire si l'équilibre du jeu change.
+La page dit « 1 300 à 1 800 € plus bas ». À refaire si l'équilibre du jeu change.
+« Attentif » = petit kit puis deux panneaux posés. Dans ces montants, les gestes de la famille comptent pour environ 2 700, 400 et 1 000 €.
 
-Deux panneaux posés à 2 000 € : 10 à 12 ans dans le jeu, 12 à 17 ans après le petit kit (pannes non comptées) ; 18 ou 19 ans avec le calcul de l'atelier, onduleur compris.
+Deux panneaux posés à 2 000 €, au bout de 20 ans : + 10 à + 370 € dans le jeu, après le petit kit et pannes comprises ; + 230 à + 500 € avec le calcul de l'atelier, remboursés en 18 ou 19 ans, onduleur compris.
 
 ## Reste à vérifier
 

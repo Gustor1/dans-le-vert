@@ -201,13 +201,13 @@ describe('dilemmes', () => {
     while (e.tour < 40) e = jouer(e, choixParDefaut(e), { phrase: false }).etat;
     return e.compte;
   };
-  it('batterie en promo et arbre : la bonne réponse dépend du toit', () => {
+  it('la batterie en promo dépend du toit, l\'arbre dépend des années qui restent', () => {
     const ecarts = { promo: [[], []] as number[][], arbre: [[], []] as number[][] };
     for (let g = 1; g <= 60; g++) for (const grand of [0, 1]) {
       let e = nouvellePartie(g, 'martin');
       while (e.tour < 40) {
         if (e.evenement?.cle === 'promo') ecarts.promo[grand]!.push(finir(e, 'promo-oui') - finir(e, 'promo-non'));
-        if (e.evenement?.cle === 'arbre') ecarts.arbre[grand]!.push(finir(e, 'arbre-tailler') - finir(e, 'arbre-laisser'));
+        if (e.evenement?.cle === 'arbre') ecarts.arbre[e.tour <= 16 ? 0 : 1]!.push(finir(e, 'arbre-tailler') - finir(e, 'arbre-laisser'));
         const c = choixParDefaut(e);
         const achats: Achat[] = e.tour === 3 ? (grand ? ['panneau', 'panneau'] : ['kit']) : [];
         e = jouer(e, { ...c, achats }, { phrase: false }).etat;
@@ -216,7 +216,7 @@ describe('dilemmes', () => {
     const m = (l: number[]) => l.reduce((a, b) => a + b, 0) / l.length;
     expect(m(ecarts.promo[0]!)).toBeLessThan(0);
     expect(m(ecarts.promo[1]!)).toBeGreaterThan(0);
-    // Un petit toit utilise tout son soleil : l'ombre lui coûte cher. Un grand perd surtout du surplus, vendu presque rien.
+    // Élaguer ne se rembourse que s'il reste assez d'années de soleil.
     expect(m(ecarts.arbre[0]!)).toBeGreaterThan(0);
     expect(m(ecarts.arbre[1]!)).toBeLessThan(0);
   });

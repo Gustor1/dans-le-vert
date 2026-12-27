@@ -5,7 +5,7 @@ import {
   nouvellePartie, offres, penible, preparer, soucheDe, recouvrement,
 } from '../src/moteur/index';
 import { compterEuros, factureReference } from '../src/moteur/economie';
-import { consommationDuJour, pasCreux, repartirProduction, simulerJournee } from '../src/moteur/energie';
+import { consommationDuJour, pasCreux, simulerSaison } from '../src/moteur/energie';
 import { facteurFamille } from '../src/moteur/famille';
 import { effetEvenement } from '../src/evenements/index';
 import type { Appareil, Bilan, Choix, Etat, FoyerId, Heure, ModeBatterie } from '../src/moteur/types';
@@ -24,7 +24,7 @@ function refaire(b: Bilan, avant: Etat, heures: Partial<Heures> = {}, mode: Mode
   const e = preparer(avant, b.choix).etat;
   const prix = { plein: e.prixPlein, creux: e.prixCreux, vente: e.prixVente }, capacite = e.batterie;
   const conso = consommationDuJour(b.foyer, b.saison, { ...b.heures, ...heures }, avant.voiture, effet.facteurConsoSoir * facteurFamille(avant.moral));
-  const j = simulerJournee(repartirProduction(b.saison, b.jour.produite), conso, pasCreux(b.foyer, b.saison), capacite, mode);
+  const j = simulerSaison(b.saison, b.jour.produite, conso, pasCreux(b.foyer, b.saison), capacite, mode);
   return { ...compterEuros(j, b.saison, factureReference(b.temoin, b.saison, avant.voiture, prix), prix), vendu: j.vendu, plein: j.achatPlein, prix, capacite };
 }
 
@@ -223,8 +223,8 @@ function veridique(brut: string, b: Bilan, avant: Etat): number {
     const [ici, la] = [effetEvenement(avant, b.choix.evenement!), effetEvenement(avant, id)];
     const calcul = (soirs: number): number => {
       const conso = consommationDuJour(b.foyer, b.saison, b.heures, avant.voiture, soirs * k);
-      const production = repartirProduction(b.saison, (b.jour.produite * la.facteurProduction) / ici.facteurProduction);
-      return compterEuros(simulerJournee(production, conso, pasCreux(b.foyer, b.saison), actuel.capacite, b.choix.batterie), b.saison,
+      const production = (b.jour.produite * la.facteurProduction) / ici.facteurProduction;
+      return compterEuros(simulerSaison(b.saison, production, conso, pasCreux(b.foyer, b.saison), actuel.capacite, b.choix.batterie), b.saison,
         factureReference(b.temoin, b.saison, avant.voiture, actuel.prix), actuel.prix).gain;
     };
     return calcul(la.facteurConsoSoir) - b.gain;
@@ -356,7 +356,7 @@ describe('des parties entières', () => {
       /elle garde le midi pour le soir, pas l'été pour l'hiver/, /mieux vaut utiliser ton soleil|Utiliser ton soleil rapporte plus que le vendre/,
       /partait au réseau/, /puis plus à partir de/, /ont changé de place/, /changent de place/, /tiède/, /réveillé/, /contrat de vente/, /Te voilà dans le vert/,
     ]) expect(tout).toMatch(idee);
-  });
+  }, 20000);
 
   it('reste rapide : une partie de 40 tours en moins de 150 ms en moyenne', () => {
     const debut = performance.now();

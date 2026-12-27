@@ -2,7 +2,7 @@
 import { effetEvenement } from '../evenements/index';
 import { facteurMeteo } from '../moteur/alea';
 import { factureReference, fraisVente } from '../moteur/economie';
-import { appareilDuFoyer, consommationDuJour, echangesDuJour, pasCreux, productionDuJour, repartirProduction } from '../moteur/energie';
+import { appareilDuFoyer, consommationDuJour, echangesSaison, pasCreux, productionDuJour } from '../moteur/energie';
 import { CONFORT_EVENEMENT, confort, facteurFamille, moralSuivant } from '../moteur/famille';
 import { foyerDe, preparer, JOURS, SOLEIL, empechement, penible, rendementToit, saisonDuTour } from '../moteur/index';
 import type { Achat, Appareil, Etat, FoyerId, Heure, Meteo, ModeBatterie, Saison } from '../moteur/index';
@@ -31,7 +31,7 @@ export function apercu(etat: Etat, achats: readonly Achat[], evenement: string |
   const { foyer } = e;
   const fixe = rendementToit(e) * (effet?.facteurProduction ?? 1);
   const cas = (Object.entries(poids) as [Meteo, number][]).filter(([, p]) => p > 0).map(([m, p]) => ({
-    p, production: repartirProduction(saison, productionDuJour(saison, e.puissance, facteurMeteo(saison, m, type) * fixe)),
+    p, production: productionDuJour(saison, e.puissance, facteurMeteo(saison, m, type) * fixe),
   }));
   const prix = { plein: e.prixPlein, creux: e.prixCreux, vente: e.prixVente };
   const constante = factureReference(e.temoin, saison, e.voiture, prix) - fraisVente(saison);
@@ -42,7 +42,7 @@ export function apercu(etat: Etat, achats: readonly Achat[], evenement: string |
     const consommation = consommationDuJour(foyer, saison, heures, e.voiture, soir);
     let total = 0;
     for (const { p, production } of cas) {
-      const j = echangesDuJour(production, consommation, creux, e.batterie, mode);
+      const j = echangesSaison(saison, production, consommation, creux, e.batterie, mode);
       total += p * (constante + jours * (j.vendu * prix.vente - j.achatPlein * prix.plein - j.achatCreux * prix.creux));
     }
     return total;

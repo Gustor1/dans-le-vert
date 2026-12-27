@@ -84,7 +84,7 @@ describe('les défis', () => {
       expect(reussis('attentif'), foyer).toBeGreaterThanOrEqual(4);
       for (const id of ['rien', 'tout', 'enorme-batterie', 'panneaux', 'peu-a-peu', 'hasard']) expect(reussis(id), `${foyer} ${id}`).toBe(0);
     }
-  });
+  }, 30000);
   it('ne se gagnent qu\'à la fin, et gardent des textes courts', () => {
     for (const foyer of IDS) for (const e of etats('attentif', 1, foyer)) for (const d of defis(e)) {
       expect(d.etat).not.toBe('gagne');

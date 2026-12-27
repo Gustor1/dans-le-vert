@@ -4,7 +4,7 @@ import { DONNEES, type Donnee } from '../donnees';
 import { HYPOTHESES } from '../evenements/index';
 import { FOYERS, LISTE_FOYERS, JOURS, PUISSANCE_MAX, SOLEIL, appareilDuFoyer, confort, dansPlages, direHeure, douchesDuJour, type Foyer } from '../moteur';
 import { CONSO_SOIR } from '../moteur/famille';
-import { ANNEE_VOITURE, DEPART, LIMITE_DETTE, PETITE_DEPENSE, SIMULTANEITE, SURUSURE_USAGE } from '../moteur/hypotheses';
+import { ANNEE_VOITURE, DEPART, HAUSSE_SURPRISE, LIMITE_DETTE, PETITE_DEPENSE, SIMULTANEITE, SURUSURE_USAGE } from '../moteur/hypotheses';
 import type { Plage, Saison } from '../moteur/types';
 
 type Cle = keyof typeof DONNEES;
@@ -228,7 +228,7 @@ function leSoleil(): string {
   const part = (s: Saison, a: number, b: number): number => SOLEIL[s].slice(a * 2, b * 2).reduce((x, y) => x + y, 0);
   // Usure comptée comme dans le moteur : des points de la capacité neuve, chaque année.
   const reste = (cycles: number): string => pourcent(1 - DONNEES.usureBatterie.valeur * (1 + SURUSURE_USAGE * cycles) * 10, 0);
-  const derniere = P * (1 + DONNEES.haussePrix.valeur) ** 19;
+  const derniere = P * (1 + DONNEES.haussePrix.valeur - HAUSSE_SURPRISE) ** 19;
   const h = HYPOTHESES;
   return `
     <h3>Le soleil</h3>
@@ -240,9 +240,10 @@ function leSoleil(): string {
     <h3>« Remboursé en 10\u00a0ans »</h3>
     <p>C’est une estimation avec <strong>tes réglages du moment</strong> et une météo moyenne. Elle ne compte ni les pannes, ni l’usure, ni la voiture qui arrive plus tard.</p>
     <h3>La météo</h3>
-    <p>Une journée est répétée toute la saison : ${JOURS.ete}\u00a0jours l’été, ${JOURS.hiver} l’hiver. Les bonnes et les mauvaises années sont donc <strong>plus marquées que dans la vie</strong>. En moyenne, la production reste la bonne.</p>
+    <p>Une saison dure ${JOURS.ete}\u00a0jours l’été, ${JOURS.hiver} l’hiver. Elle mélange trois sortes de jours, à parts égales. L’été, ils donnent 1,5\u00a0fois, 1\u00a0fois et 0,5\u00a0fois la moyenne. L’hiver, 1,9, 0,8 et 0,3. C’est un choix, pas une mesure. Il compte beaucoup : les jours très clairs donnent trop de soleil d’un coup, les jours sombres pas assez.</p>
+    <p>Le temps change aussi d’une saison à l’autre. Les bonnes et les mauvaises années sont donc <strong>plus marquées que dans la vie</strong>. En moyenne, la production reste la bonne.</p>
     <h3>La batterie</h3>
-    <p>Elle rend ${pourcent(DONNEES.rendementBatterie.valeur)} de ce qu’elle reçoit. Elle s’use même sans servir. Après 10\u00a0ans, il lui reste ${reste(0)} de sa capacité, ou ${reste(1)} si elle se remplit chaque jour.</p>
+    <p>Elle rend ${pourcent(DONNEES.rendementBatterie.valeur)} de ce qu’elle reçoit. Elle ne rattrape que la moitié des petits décalages de quelques minutes : c’est un choix. Elle s’use même sans servir. Après 10\u00a0ans, il lui reste ${reste(0)} de sa capacité, ou ${reste(1)} si elle se remplit chaque jour.</p>
     <p>En vrai, une batterie est « rarement rentable » pour une maison en France, selon ${voir('batterie', 'photovoltaique.info')}.</p>
     <h3>Les pannes et les surprises</h3>
     <p>L’onduleur rend le courant des panneaux utilisable à la maison. Dans le jeu, il lâche <strong>entre 10 et 15\u00a0ans</strong>, et chaque visite d’entretien lui donne 2\u00a0ans de plus. En vrai, près de 2 sur 3 marchent encore sans panne après 15\u00a0ans. Attendre une saison pour comparer les devis baisse le prix de ${pourcent(h.remiseDevis)}. C’est un choix du jeu.</p>
@@ -258,8 +259,8 @@ function leSoleil(): string {
     <h3>« Le point » et les défis</h3>
     <p>« À ce rythme » prolonge ta dernière année, sans deviner la météo, les pannes ni la hausse des prix. Les objectifs des défis sont <strong>choisis pour le jeu</strong>, d’après des parties simulées.</p>
     <h3>Les prix dans 20\u00a0ans</h3>
-    <p>Personne ne les connaît. Le jeu ajoute ${parAn(DONNEES.haussePrix.valeur)}, plus deux hausses surprises de ${pourcent(h.hausse)} au maximum. Le kWh en heures pleines passe ainsi de ${centimes(P, 0)} à ${centimes(derniere, 0)} la dernière année, ou ${centimes(derniere * (1 + h.hausse) ** 2, 0)} avec les deux surprises.</p>
-    <p class="calcul-effet"><strong>Ce que ça change :</strong> beaucoup. Dans nos essais, si le prix ne montait pas du tout, le même joueur finirait environ 2\u00a0400\u00a0€ plus bas. Il resterait dans le vert, mais des panneaux posés ne rapporteraient guère plus que le petit kit seul.</p>
+    <p>Personne ne les connaît. Le jeu compte ${parAn(DONNEES.haussePrix.valeur)} en moyenne : ${parAn(DONNEES.haussePrix.valeur - HAUSSE_SURPRISE)} d’office, et jusqu’à deux hausses surprises de ${pourcent(h.hausse)}. Le kWh en heures pleines passe ainsi de ${centimes(P, 0)} à ${centimes(derniere, 0)} la dernière année, ou ${centimes(derniere * (1 + h.hausse) ** 2, 0)} avec les deux surprises.</p>
+    <p class="calcul-effet"><strong>Ce que ça change :</strong> beaucoup. Dans nos essais, si le prix ne montait pas du tout, le même joueur finirait 1\u00a0300 à 1\u00a0800\u00a0€ plus bas. Il resterait dans le vert, mais des panneaux posés lui feraient perdre un peu d’argent. Seul le petit kit resterait un bon achat.</p>
     <h3>Le prix des panneaux</h3>
     <p>Le jeu compte ${eurosRonds(DONNEES.coutPanneaux.valeur)} par kWc, même pour deux panneaux. En vrai, un petit chantier coûte plus cher par panneau.</p>
     <p>Ton panneau de départ et le petit kit sont à <strong>poser toi-même</strong> : ${eurosRonds(DONNEES.coutKit.valeur * 0.5)} le panneau. C’est un prix moyen de comparateur, sans la livraison ni les fixations. Il faut déclarer un tel kit à Enedis, c’est gratuit.</p>
@@ -302,15 +303,13 @@ function laisseDeCote(): string {
 /* ---------- L'atelier ---------- */
 function lAtelier(): string {
   return `
-    <p>« Tester un investissement » fait le même calcul que le jeu, demi-heure par demi-heure. Mais il ressemble plus à un vrai projet.</p>
+    <p>« Tester un investissement » fait le même calcul que le jeu, demi-heure par demi-heure, avec de vraies tailles d’installation.</p>
     <ul class="calcul-points">
       <li><strong>De vraies tailles.</strong> ${eurosRonds(DONNEES.coutPose3.valeur)} pour 3\u00a0kWc posés, ${eurosRonds(DONNEES.coutPose6.valeur)} pour 6. Le jeu, lui, vend les panneaux posés par deux, ce qui est trop généreux : un si petit chantier coûterait plus cher.</li>
       <li><strong>Pas de surprise.</strong> Ni panne, ni canicule. L’onduleur est changé à ${ans(DONNEES.vieOnduleurMoyenne.valeur)}. La batterie s’arrête à ${ans(DONNEES.vieBatterie.valeur)}.</li>
-      <li><strong>Des jours clairs et des jours gris.</strong> Chaque saison en mélange trois sortes, à parts égales. L’été, ils donnent 1,5\u00a0fois, 1\u00a0fois et 0,5\u00a0fois la moyenne. L’hiver, 1,9, 0,8 et 0,3. C’est un choix, pas une mesure.</li>
-      <li><strong>Une batterie moins parfaite.</strong> Elle ne rattrape que la moitié des petits décalages de quelques minutes. C’est aussi un choix.</li>
       <li><strong>Un kit ne vend rien.</strong> Posé soi-même, il n’a pas droit au contrat d’achat. Son surplus est donné.</li>
     </ul>
-    <p><strong>Le jeu est donc un peu optimiste.</strong> Les deux premiers panneaux posés s’y remboursent souvent en 10 à 12\u00a0ans, sans compter les pannes, ou en 12 à 17\u00a0ans si tu as déjà le petit kit. Avec le calcul de l’atelier, au même prix, ce serait 18 ou 19\u00a0ans, onduleur neuf compris.</p>
+    <p><strong>Le jeu donne à peu près le même résultat.</strong> Deux panneaux posés pour ${eurosRonds(2 * 0.5 * DONNEES.coutPanneaux.valeur)} remboursent tout juste leur prix en 20\u00a0ans. Le petit kit, lui, est remboursé en 4 à 7\u00a0ans.</p>
     <p>Un vrai résultat dépend du toit, de l’ombre et du devis. Il peut s’écarter de plusieurs années.</p>`;
 }
 

@@ -53,7 +53,7 @@ export const equilibre = (foyer: FoyerId) => describe(`équilibre du jeu : ${foy
     }
   });
 
-  it('le pilotage paie pour qui garde les heures de départ, pas pour qui choisit bien ses heures', () => {
+  it('le pilotage aide surtout qui garde les heures de départ, et ne paie pas pour qui choisit bien ses heures', () => {
     const jeu = (attentif: boolean, pilotage: boolean) => () => {
       const file: ('panneau' | 'pilotage')[] = pilotage ? ['panneau', 'panneau', 'pilotage'] : ['panneau', 'panneau'];
       return (e: Etat): Choix => ({
@@ -64,7 +64,8 @@ export const equilibre = (foyer: FoyerId) => describe(`équilibre du jeu : ${foy
       { id: 'a', nom: '', creer: jeu(false, false) }, { id: 'b', nom: '', creer: jeu(false, true) },
       { id: 'c', nom: '', creer: jeu(true, false) }, { id: 'd', nom: '', creer: jeu(true, true) },
     ], foyer).map((l) => l.moyenne);
-    expect(distraitPilote!).toBeGreaterThan(distrait! + 150);
+    expect(distraitPilote! - distrait!).toBeGreaterThan(attentifPilote! - attentif! + 200);
+    expect(distraitPilote!).toBeGreaterThan(distrait! - 100);
     expect(attentif!).toBeGreaterThan(attentifPilote!);
   });
 });

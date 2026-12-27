@@ -3,7 +3,7 @@ import { DONNEES } from '../donnees';
 import { foyerDe, type Foyer } from './foyers';
 import { dureeBallon, kwhBallon } from './eau';
 import { dansPlages, NB_PAS, pasDeLHeure, periodeDuPas, PREMIER_PAS } from './horloge';
-import { DUREE_MACHINE, DUREE_VOITURE, JOURS, SIMULTANEITE } from './hypotheses';
+import { CIELS, DUREE_MACHINE, DUREE_VOITURE, JOURS, LISSAGE, SIMULTANEITE } from './hypotheses';
 import { SOLEIL } from './soleil';
 import type { Appareil, FluxPeriode, FoyerId, Heure, ModeBatterie, Periode, Saison, TotauxEnergie } from './types';
 
@@ -135,8 +135,8 @@ function calculerJournee(production: Courbe, consommation: Courbe, creux: Uint8A
 }
 
 /** Seulement les kWh achetés et vendus : assez pour compter les euros, bien plus rapide que simulerJournee. */
-export function echangesDuJour(production: Courbe, consommation: Courbe, creux: Uint8Array, capacite: number, mode: ModeBatterie): Echanges {
-  calculerJournee(production, consommation, creux, capacite, mode);
+export function echangesDuJour(production: Courbe, consommation: Courbe, creux: Uint8Array, capacite: number, mode: ModeBatterie, lisse = 1): Echanges {
+  calculerJournee(production, consommation, creux, capacite, mode, lisse);
   let vendu = 0, achatPlein = 0, achatCreux = 0;
   for (let i = 0; i < NB_PAS; i++) {
     vendu += SURPLUS[i]! - ENTREE[i]!;
@@ -146,38 +146,65 @@ export function echangesDuJour(production: Courbe, consommation: Courbe, creux: 
   return { vendu, achatPlein, achatCreux };
 }
 
-/** `lisse` : part des petits décalages de quelques minutes que la batterie rattrape (1 dans le jeu). */
+/** `lisse` : part des petits décalages de quelques minutes que la batterie rattrape. */
 export function simulerJournee(production: Courbe, consommation: Courbe, creux: Uint8Array, capacite: number, mode: ModeBatterie, lisse = 1): Journee {
-  const rendement = DONNEES.rendementBatterie.valeur;
-  calculerJournee(production, consommation, creux, capacite, mode, lisse);
+  return moyenneDesJours([production], consommation, creux, capacite, mode, lisse);
+}
+function moyenneDesJours(productions: readonly Courbe[], consommation: Courbe, creux: Uint8Array, capacite: number, mode: ModeBatterie, lisse: number): Journee {
+  const rendement = DONNEES.rendementBatterie.valeur, n = productions.length;
   const flux = {} as Record<Periode, FluxPeriode>;
   for (const periode of PERIODES) {
     flux[periode] = { periode, production: 0, consommation: 0, panneauxVersMaison: 0, panneauxVersBatterie: 0, panneauxVersReseau: 0,
       batterieVersMaison: 0, reseauVersMaison: 0, achatCreux: 0, pertes: 0, stock: 0 };
   }
-  for (let k = 0; k < NB_PAS; k++) {
-    const i = (PREMIER_PAS + k) % NB_PAS;
-    const entree = ENTREE[i]!, achete = MANQUE[i]! - SORTIE[i]!;
-    const f = flux[PERIODE_DU_PAS[i]!];
-    f.production += production[i]!;
-    f.consommation += consommation[i]!;
-    f.panneauxVersMaison += DIRECT[i]!;
-    f.panneauxVersBatterie += entree;
-    f.panneauxVersReseau += SURPLUS[i]! - entree;
-    f.batterieVersMaison += SORTIE[i]!;
-    f.reseauVersMaison += achete;
-    if (creux[i]) f.achatCreux += achete;
-    f.pertes += entree * (1 - rendement);
-    f.stock = STOCK[i]!;
+  for (const production of productions) {
+    calculerJournee(production, consommation, creux, capacite, mode, lisse);
+    for (let i = 0; i < NB_PAS; i++) {
+      const entree = ENTREE[i]! / n, sortie = SORTIE[i]! / n, achete = MANQUE[i]! / n - sortie;
+      const f = flux[PERIODE_DU_PAS[i]!];
+      f.production += production[i]! / n;
+      f.consommation += consommation[i]! / n;
+      f.panneauxVersMaison += DIRECT[i]! / n;
+      f.panneauxVersBatterie += entree;
+      f.panneauxVersReseau += SURPLUS[i]! / n - entree;
+      f.batterieVersMaison += sortie;
+      f.reseauVersMaison += achete;
+      if (creux[i]) f.achatCreux += achete;
+      f.pertes += entree * (1 - rendement);
+      if (PERIODE_DU_PAS[(i + 1) % NB_PAS] !== PERIODE_DU_PAS[i]) f.stock += STOCK[i]! / n; // en fin de période
+    }
   }
   const liste = PERIODES.map((p) => flux[p]);
-  const creuses = liste.reduce((n, f) => n + f.achatCreux, 0);
-  return {
-    flux: liste,
-    vendu: liste.reduce((n, f) => n + f.panneauxVersReseau, 0),
-    achatCreux: creuses,
-    achatPlein: liste.reduce((n, f) => n + f.reseauVersMaison, 0) - creuses,
-  };
+  const somme = (cle: 'panneauxVersReseau' | 'achatCreux' | 'reseauVersMaison'): number => liste.reduce((t, f) => t + f[cle], 0);
+  return { flux: liste, vendu: somme('panneauxVersReseau'), achatCreux: somme('achatCreux'), achatPlein: somme('reseauVersMaison') - somme('achatCreux') };
+}
+
+/** La production de chaque sorte de jour, pour une moyenne de `total` kWh par jour. */
+const recents: Record<Saison, Map<number, Courbe[]>> = { ete: new Map(), hiver: new Map() };
+function ciels(saison: Saison, total: number): Courbe[] {
+  // On essaie des dizaines d'heures sous le même soleil : inutile de refaire les courbes à chaque fois.
+  const connus = recents[saison];
+  let c = connus.get(total);
+  if (!c) {
+    if (connus.size > 200) connus.clear();
+    connus.set(total, c = CIELS[saison].map((part) => repartirProduction(saison, total * part)));
+  }
+  return c;
+}
+
+/** Le jour moyen d'une saison qui mélange jours clairs, moyens et sombres. Une moyenne de journées équilibrées reste équilibrée. */
+export const simulerSaison = (saison: Saison, total: number, consommation: Courbe, creux: Uint8Array, capacite: number, mode: ModeBatterie): Journee =>
+  moyenneDesJours(ciels(saison, total), consommation, creux, capacite, mode, LISSAGE);
+/** Les échanges de `simulerSaison`, sans le détail. */
+export function echangesSaison(saison: Saison, total: number, consommation: Courbe, creux: Uint8Array, capacite: number, mode: ModeBatterie): Echanges {
+  const jours = ciels(saison, total), r = { vendu: 0, achatPlein: 0, achatCreux: 0 };
+  for (const p of jours) {
+    const j = echangesDuJour(p, consommation, creux, capacite, mode, LISSAGE);
+    r.vendu += j.vendu / jours.length;
+    r.achatPlein += j.achatPlein / jours.length;
+    r.achatCreux += j.achatCreux / jours.length;
+  }
+  return r;
 }
 
 export function totaliser(flux: FluxPeriode[]): TotauxEnergie {

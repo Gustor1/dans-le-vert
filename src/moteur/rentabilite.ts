@@ -3,7 +3,7 @@
 import { DONNEES } from '../donnees';
 import { coutAchat, installer, rendementToit } from './achats';
 import { facteurMeteo } from './alea';
-import { appareilDuFoyer, consommationDuJour, echangesDuJour, pasCreux, productionDuJour, repartirProduction } from './energie';
+import { appareilDuFoyer, consommationDuJour, echangesSaison, pasCreux, productionDuJour } from './energie';
 import { accepter } from './famille';
 import { foyerDe } from './foyers';
 import { JOURS } from './hypotheses';
@@ -18,9 +18,9 @@ export function coutsAppareil(etat: Etat, heures: Heures, a: Appareil, mode: Cho
   const f = foyerDe(etat.foyer);
   const creux = pasCreux(etat.foyer, saison);
   const facteur = facteurMeteo(saison, etat.prevision.meteo, etat.evenement?.type ?? null) * rendementToit(etat);
-  const production = repartirProduction(saison, productionDuJour(saison, etat.puissance, facteur));
+  const production = productionDuJour(saison, etat.puissance, facteur);
   const facture = (conso: ReturnType<typeof consommationDuJour>): number => {
-    const j = echangesDuJour(production, conso, creux, etat.batterie, mode);
+    const j = echangesSaison(saison, production, conso, creux, etat.batterie, mode);
     return JOURS[saison] * (j.achatPlein * etat.prixPlein + j.achatCreux * etat.prixCreux - j.vendu * etat.prixVente);
   };
   const { kwh, duree } = appareilDuFoyer(f, a, saison);

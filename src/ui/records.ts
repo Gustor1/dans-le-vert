@@ -1,7 +1,7 @@
 // Ce que le joueur a déjà réussi, famille par famille, gardé sur son téléphone seulement.
 import type { DefiId, FoyerId } from '../moteur';
 
-const CLE = 'dans-le-vert:records';
+const CLE = 'dans-le-vert:records:2';
 export interface Record_ { score: number; defis: DefiId[] }
 const DEFIS: readonly DefiId[] = ['argent', 'soleil', 'maison'];
 

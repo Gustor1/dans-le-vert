@@ -4,7 +4,7 @@ Petit jeu web français, iPhone d'abord, statique (Vite + TypeScript, sans frame
 20 ans, 40 tours (été, hiver), trois familles au choix. Le joueur part dans le rouge et doit finir le plus haut possible.
 
 ## Règles du modèle
-- Un tour = une journée type, répétée toute la saison. Été : avril à octobre, 214 jours. Hiver : novembre à mars, 151 jours. Ce sont les saisons officielles des heures creuses. Ne jamais écrire « six mois ».
+- Un tour = une saison qui mélange des jours clairs, moyens et sombres (`CIELS`, `simulerSaison`), le même calcul que l'atelier. Été : avril à octobre, 214 jours. Hiver : novembre à mars, 151 jours. Ce sont les saisons officielles des heures creuses. Ne jamais écrire « six mois ».
 - L'horloge compte 48 demi-heures (`src/moteur/horloge.ts`). Un choix = l'heure de départ d'un appareil, de 0 à 23,5. Il n'y a plus de créneau matin, midi ou nuit.
 - Le prix dépend de la demi-heure et de la famille. Une machine peut être à cheval sur les deux prix. « La nuit, c'est moins cher » n'est pas toujours vrai, « midi, c'est plein tarif » non plus : il faut regarder les horaires.
 - `bilan.flux` résume la journée en 4 périodes (matin 6-11, midi 11-17, soir 17-22, nuit 22-6). C'est pour l'affichage, jamais pour le prix.
@@ -58,7 +58,7 @@ Le bruit gêne deux fois moins dans l'avant-dernière heure de la nuit, quatre f
 Trois défis par famille (`src/moteur/defis.ts`), donnés au tour 6, une fois les bases acquises : l'argent, la part de soleil, la vie à la maison. Un joueur attentif les réussit dans au moins 9 parties sur 10, aucune stratégie toute faite n'y arrive (`tests/conseil.test.ts`). Records et défis réussis restent sur le téléphone (`src/ui/records.ts`).
 Remonter le temps : à la fin, chaque décision clé a un bouton « Revenir en année N ». La partie reprend à ce tour avec les mêmes choix avant, la même famille et la même météo ; l'écran de fin compare les deux résultats. Connaissant la suite, le joueur ne bat pas de record.
 La banque refuse aussi les réponses trop chères aux événements (`refus` sur l'option), sauf réparations urgentes et dépenses de 200 € ou moins. Le chauffe-eau thermodynamique lâche après 15 ans (`thermo-use`). La bonne stratégie de l'écran de fin se calcule dès le début de la partie, dans un Worker (`src/ui/reperes.ts`).
-L'ordre des histoires change à chaque graine (`calendrier` dans `src/evenements/index.ts`), et une seule des trois histoires communes (frigo, clim, vélos) arrive par partie. La batterie en promo et l'arbre qui fait de l'ombre n'ont pas de bonne réponse fixe : tout dépend du soleil en trop.
+L'ordre des histoires change à chaque graine (`calendrier` dans `src/evenements/index.ts`), et une seule des trois histoires communes (frigo, clim, vélos) arrive par partie. La batterie en promo dépend du toit : elle perd avec un petit, gagne avec un grand. L'arbre qui fait de l'ombre dépend du temps : élaguer paie avant l'année 9 environ, rarement après.
 Environ 14 événements par partie (12 à 17), chacun avec un choix court et une phrase qui raconte la suite.
 Fin : d'où vient le résultat (soleil, gestes, achats), chronologie des 20 ans, comparaison avec d'autres façons de jouer, même famille et même météo (`src/strategies/scenarios.ts`), puis trois idées à retenir.
 Cible : 390 × 844, tenu d'une main, boutons en bas, zones ≥ 44 px, safe-area, prefers-reduced-motion.

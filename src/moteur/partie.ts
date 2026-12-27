@@ -5,11 +5,11 @@ import { achatRefuse, preparer, rendementToit } from './achats';
 import { aleaDuTour, facteurMeteo, meteoDuTour } from './alea';
 import { appareilsReference, compterEuros, factureReference, fraisVente, type Prix } from './economie';
 import { douchesDuJour } from './eau';
-import { consommationDuJour, multiplier, pasCreux, productionDuJour, repartirProduction, simulerJournee, totaliser } from './energie';
+import { consommationDuJour, multiplier, pasCreux, productionDuJour, simulerSaison, totaliser } from './energie';
 import { CONFORT_EVENEMENT, CONFORT_VERT, MORAL_DEPART, accepter, confort, confortAppareils, empechement, facteurFamille, moralSuivant, penible } from './famille';
 import { foyerDe } from './foyers';
 import { heureValide, NB_PAS } from './horloge';
-import { ANNEE_VOITURE, DEPART, JOURS, KWC_PAR_PANNEAU, SURUSURE_USAGE } from './hypotheses';
+import { ANNEE_VOITURE, DEPART, JOURS, KWC_PAR_PANNEAU, SURUSURE_USAGE, HAUSSE_SURPRISE } from './hypotheses';
 import { phraseDuBilan } from './phrases';
 import type { Appareil, Bilan, Choix, Etat, Evenement, FoyerId, Heure, ModeBatterie, Saison } from './types';
 
@@ -105,7 +105,7 @@ export function jouer(etat: Etat, choix: Choix, options: { phrase?: boolean } = 
   // 2. La journée.
   const meteo = meteoDuTour(graine, tour, saison, typeEvenement).reelle;
   const facteur = facteurMeteo(saison, meteo, typeEvenement) * rendementToit(e) * (effet?.facteurProduction ?? 1);
-  const production = repartirProduction(saison, productionDuJour(saison, e.puissance, facteur));
+  const production = productionDuJour(saison, e.puissance, facteur);
   const prix: Prix = { plein: e.prixPlein, creux: e.prixCreux, vente: e.prixVente };
   const { foyer, temoin } = e;
   const reference = factureReference(temoin, saison, e.voiture, prix);
@@ -113,7 +113,7 @@ export function jouer(etat: Etat, choix: Choix, options: { phrase?: boolean } = 
   const creux = pasCreux(foyer, saison);
   const essayer = (appareils: Choix['appareils']) => {
     const consommation = consommationDuJour(foyer, saison, appareils, e.voiture, facteurSoir);
-    const j = simulerJournee(production, consommation, creux, e.batterie, choix.batterie);
+    const j = simulerSaison(saison, production, consommation, creux, e.batterie, choix.batterie);
     return { appareils, flux: j.flux, euros: compterEuros(j, saison, reference, prix) };
   };
   let journee = essayer(e.pilotage ? accepter({ moral: 0, tour, foyer }, habitudes(foyer)) : choix.appareils);
@@ -182,8 +182,8 @@ export function jouer(etat: Etat, choix: Choix, options: { phrase?: boolean } = 
   e.historique = [...etat.historique, bilan];
   e.tour = tour + 1;
   if (saisonDuTour(e.tour) === 'ete') {
-    e.prixPlein *= 1 + DONNEES.haussePrix.valeur;
-    e.prixCreux *= 1 + DONNEES.haussePrix.valeur;
+    e.prixPlein *= 1 + DONNEES.haussePrix.valeur - HAUSSE_SURPRISE;
+    e.prixCreux *= 1 + DONNEES.haussePrix.valeur - HAUSSE_SURPRISE;
     e.prixVente *= 1 + DONNEES.indexationVente.valeur;
   }
   e.voiture = etat.voiture || anneeDuTour(e.tour) >= ANNEE_VOITURE;

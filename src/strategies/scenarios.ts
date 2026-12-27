@@ -7,7 +7,7 @@ export interface Scenario { id: string; nom: string; final: number }
 const NOMS: [id: string, nom: string][] = [
   ['horaires', 'Bons horaires, sans rien acheter'],
   ['kit', 'Bons horaires et un petit kit'],
-  ['attentif', 'Petit kit, puis quelques panneaux'],
+  ['attentif', 'Petit kit, puis deux panneaux'],
   ['tout', 'Tout acheter très vite'],
   ['enorme-batterie', 'Une énorme batterie'],
 ];

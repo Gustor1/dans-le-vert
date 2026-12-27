@@ -114,8 +114,8 @@ export const STRATEGIES: Strategie[] = [
     id: 'attentif', nom: 'Joueur attentif', evidente: false,
     creer: () => (e) => ({
       ...reglageAttentif(e),
-      // Le petit kit d'abord, puis des panneaux, sans excès ; il arrête d'investir quand il reste trop peu d'années.
-      achats: un(e.tour > 14 ? null : e.panneaux < 2 ? acheterSiPossible(e, 'kit') : nbPanneauxAchetes(e) < (e.voiture ? 2 : 1) ? acheterSiPossible(e, 'panneau') : null),
+      // Le petit kit d'abord, puis deux panneaux posés, pas plus ; il arrête d'investir quand il reste trop peu d'années.
+      achats: un(e.tour > 14 ? null : e.panneaux < 2 ? acheterSiPossible(e, 'kit') : nbPanneauxAchetes(e) < 1 ? acheterSiPossible(e, 'panneau') : null),
     }),
   },
 ];

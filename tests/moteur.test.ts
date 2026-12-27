@@ -3,7 +3,7 @@ import { DONNEES } from '../src/donnees';
 import { HYPOTHESES } from '../src/evenements/index';
 import { facteurMeteo, meteoDuTour, mulberry32 } from '../src/moteur/alea';
 import { appareilsReference, compterEuros, factureReference, fraisVente } from '../src/moteur/economie';
-import { appareilDuFoyer, consommationDuJour, echangesDuJour, pasCreux, productionDuJour, repartirProduction, simulerJournee, totaliser } from '../src/moteur/energie';
+import { appareilDuFoyer, consommationDuJour, echangesDuJour, pasCreux, productionDuJour, repartirProduction, simulerJournee, simulerSaison, totaliser } from '../src/moteur/energie';
 import { FREQUENCE_EXTREME, JOURS, PROBA_METEO } from '../src/moteur/hypotheses';
 import {
   achatRefuse, foyerDe, LIMITE_DETTE, LISTE_FOYERS, NB_TOURS, PUISSANCE_MAX, SOLEIL, accepter, bruit, choixParDefaut, confort, dansPlages, direHeure,
@@ -73,10 +73,10 @@ function partie(graine: number, choisir: (e: Etat) => Choix, depart = nouvellePa
 /** Euros d'une saison de temps moyen, sans hasard. Heures non précisées : celles d'avant le jeu. */
 function saisonType(o: { foyer?: FoyerId; saison?: Saison; kwc: number; batterie: number; mode?: ModeBatterie; heures?: Partial<Heures>; voiture?: boolean }) {
   const { foyer = 'martin', saison = 'ete', kwc, batterie, mode = 'garder', voiture = false } = o;
-  const production = repartirProduction(saison, productionDuJour(saison, kwc, 1));
+  const production = productionDuJour(saison, kwc, 1);
   const conso = consommationDuJour(foyer, saison, { ...appareilsReference(foyer), ...o.heures }, voiture);
   const prix = { plein: DONNEES.prixPlein.valeur, creux: DONNEES.prixCreux.valeur, vente: DONNEES.prixVente.valeur };
-  return compterEuros(simulerJournee(production, conso, pasCreux(foyer, saison), batterie, mode), saison, 0, prix).gain;
+  return compterEuros(simulerSaison(saison, production, conso, pasCreux(foyer, saison), batterie, mode), saison, 0, prix).gain;
 }
 /** Le mieux possible sans rien imposer de pénible : ballon et machine cherchés sur toute l'horloge. */
 function mieux(o: { foyer: FoyerId; saison: Saison; kwc: number; batterie: number; mode?: ModeBatterie }): number {

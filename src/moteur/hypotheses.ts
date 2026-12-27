@@ -10,6 +10,12 @@ export const JOURS: Record<Saison, number> = { ete: 214, hiver: 151 };
  *  Part du soleil disponible que la maison utilise vraiment en direct. */
 export const SIMULTANEITE = 0.8;
 
+/** Une saison mélange des jours clairs, moyens et sombres, un tiers chacun : part de la production moyenne. Sans ce mélange,
+ *  un jour moyen ferait croire qu'on utilise presque tout son soleil et flatterait les petites batteries. Moyenne 1. */
+export const CIELS: Record<Saison, readonly number[]> = { ete: [1.5, 1, 0.5], hiver: [1.9, 0.8, 0.3] };
+/** Une batterie ne rattrape qu'une partie des décalages de quelques minutes. */
+export const LISSAGE = 0.5;
+
 /** Durée d'une tournée de machine (lave-linge, lave-vaisselle) et d'une recharge de voiture, en heures. */
 export const DUREE_MACHINE = 2;
 export const DUREE_VOITURE = 2;
@@ -61,6 +67,10 @@ export const AGE_REMPLACEMENT = 10;
 export const TOURS_ENTRE_VISITES = 6;
 
 export const ANNEE_VOITURE = 6;
+
+/** Les hausses surprises du prix (5 %, une ou deux fois par partie) ajoutent environ ceci par an. La hausse régulière est
+ *  réduite d'autant : au total, DONNEES.haussePrix en moyenne. */
+export const HAUSSE_SURPRISE = 0.003;
 
 /** Usure de la batterie due à l'usage, en plus de l'usure calendaire (DONNEES.usureBatterie) :
  *  + 20 % si elle fait un cycle complet chaque jour. */

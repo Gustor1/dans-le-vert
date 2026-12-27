@@ -2,7 +2,7 @@
 // Même calcul d'énergie que le jeu ; seules les tailles et leurs prix changent.
 import { DONNEES } from '../donnees';
 import { appareilsReference, compterEuros, factureReference, type Prix } from './economie';
-import { consommationDuJour, pasCreux, productionDuJour, repartirProduction, multiplier, simulerJournee, totaliser } from './energie';
+import { consommationDuJour, pasCreux, productionDuJour, multiplier, simulerSaison, totaliser } from './energie';
 import { confort, empechement, penible } from './famille';
 import { JOURS, KWC_PAR_PANNEAU, SURUSURE_USAGE } from './hypotheses';
 import type { Appareil, FoyerId, Heure, Saison, TotauxEnergie } from './types';
@@ -49,26 +49,12 @@ export interface ResultatAtelier {
   remplacements: { an: number; quoi: 'onduleur'; cout: number }[];
 }
 
-/** Une saison mélange des jours clairs, moyens et sombres, un tiers chacun. Sans ce mélange, une journée moyenne
- *  ferait croire qu'on utilise presque tout son soleil et flatterait les petites batteries. Hypothèse, moyenne 1. */
-const CIELS: Record<Saison, readonly number[]> = { ete: [1.5, 1, 0.5], hiver: [1.9, 0.8, 0.3] };
-/** Une batterie ne rattrape qu'une partie des décalages de quelques minutes. Hypothèse. */
-const LISSAGE = 0.5;
-
 export const prixMoyen = (p: Pick<Projet, 'toit' | 'batterie'>): number => p.toit.cout + p.batterie * DONNEES.coutBatterie.valeur;
 
 function saisonType(p: Projet, saison: Saison, heures: Heures, sante: number, capacite: number) {
   const conso = consommationDuJour(p.foyer, saison, heures, p.voiture);
-  const total = productionDuJour(saison, p.toit.kwc, sante);
-  const jours = CIELS[saison].map((c) => simulerJournee(repartirProduction(saison, total * c), conso, pasCreux(p.foyer, saison), capacite, 'garder', LISSAGE));
-  const n = jours.length;
-  return {
-    echanges: {
-      flux: [], vendu: jours.reduce((s, j) => s + j.vendu, 0) / n,
-      achatPlein: jours.reduce((s, j) => s + j.achatPlein, 0) / n, achatCreux: jours.reduce((s, j) => s + j.achatCreux, 0) / n,
-    },
-    energie: jours.map((j) => multiplier(totaliser(j.flux), 1 / n)).reduce(somme),
-  };
+  const j = simulerSaison(saison, productionDuJour(saison, p.toit.kwc, sante), conso, pasCreux(p.foyer, saison), capacite, 'garder');
+  return { echanges: j, energie: totaliser(j.flux) };
 }
 
 /** La meilleure heure de chaque appareil, un par un, sans gâcher le sommeil ni les douches plus qu'avant. */
